@@ -200,7 +200,7 @@ describe('边界情况', () => {
     expect(nsTokens[nsBlock.stIndex].text).toBe('R6');
   });
 
-  it('字符串 / 注释里出现 function、R6Class 字样 → 不建块（只认 identifier）', () => {
+  it('字符串 / 注释里出现 function、R6Class 字样 → 不建块（只看真正的 token）', () => {
     const text = [
       'msg <- "function() { } R6Class("',
       '# function() { } R6Class(',

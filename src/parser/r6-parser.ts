@@ -170,7 +170,7 @@ export function r6CallTokenRange(
   // 命名空间形式：R6 :: R6Class（占 3 个 token）
   if (
     t.text === 'R6' &&
-    tokens[index + 1]?.kind === 'operator' &&
+    tokens[index + 1]?.kind === 'namespace' &&
     tokens[index + 1].text === '::' &&
     tokens[index + 2]?.kind === 'identifier' &&
     tokens[index + 2].text === 'R6Class'
@@ -295,7 +295,7 @@ function extractInherit(
       let nameIdx = stIndex + 2;
       let isChain = false;
       while (
-        tokens[nameIdx + 1]?.kind === 'operator' &&
+        tokens[nameIdx + 1]?.kind === 'extract' &&
         tokens[nameIdx + 1].text === '$' &&
         tokens[nameIdx + 2]?.kind === 'identifier'
       ) {

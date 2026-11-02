@@ -5,13 +5,18 @@
 
 import type { Token } from './tokenizer';
 
-/** 开括号 → 闭合括号 的映射（R 语言只有这三种成对括号；`[[ ]]` 是 `[ ]` 的双层写法） */
-const CLOSE_BY_OPEN: Record<string, string> = {
-  '(': ')',
-  '[': ']',
-  '[[': ']]',
-  '{': '}',
-};
+/** 括号的映射关系: 开括号 --> 闭括号 */
+export const BRACKET_MAP: ReadonlyMap<string, string> = new Map([
+  ['(', ')'],
+  ['[', ']'],
+  ['[[', ']]'],
+  ['{', '}'],
+]);
+
+/** 反向括号映射关系: 闭括号 --> 开括号 */
+export const BRACKET_RMAP: ReadonlyMap<string, string> = new Map(
+  [...BRACKET_MAP].map(([openChar, closeChar]) => [closeChar, openChar] as const),
+);
 
 /**
  * 从 openIndex（开括号的下标）开始数同类括号深度，找配对的闭合括号。
@@ -24,7 +29,7 @@ const CLOSE_BY_OPEN: Record<string, string> = {
  * @throws 传入不支持的开括号（契约保护：防止调用方传错，fail fast）
  */
 export function matchBracket(tokens: Token[], openIndex: number, openChar: string): number {
-  const closeChar = CLOSE_BY_OPEN[openChar];
+  const closeChar = BRACKET_MAP.get(openChar);
   if (closeChar === undefined) throw new Error(`matchBracket: 不支持的开括号 "${openChar}"`);
 
   let depth = 1;

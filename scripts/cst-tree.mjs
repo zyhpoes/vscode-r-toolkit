@@ -43,23 +43,23 @@ function show(node, depth, showPos) {
   }
   if (typeof node !== 'object') return;
 
-  // 纯 Span（没有 kind，只有 4 个位置字段）：直接打成区间，别让它看起来是空的
+  // 纯 Span（没有 kind，只有 2 个位置字段）：直接打成区间，别让它看起来是空的
   if (node.kind === undefined) {
     if (typeof node.stOffset === 'number') {
-      console.log(`${pad}[${node.stOffset}, ${node.enOffset})  ← token ${node.stIndex}..${node.enIndex}`);
+      console.log(`${pad}[${node.stOffset}, ${node.enOffset})`);
     }
     return;
   }
 
   const bits = [];
-  if (node.kind === 'Identifier') bits.push(`"${node.text}"`);
-  if (node.kind === 'Literal') bits.push(`(${node.literalKind}) "${node.text}"`);
-  if (['BinaryOp', 'UnaryOp', 'Assign', 'NamespaceOp', 'Extract'].includes(node.kind)) {
+  if (node.kind === 'identifier') bits.push(`"${node.text}"`);
+  if (node.kind === 'literal') bits.push(`(${node.literalKind}) "${node.text}"`);
+  if (['binary', 'unary', 'assign', 'namespace', 'extract'].includes(node.kind)) {
     bits.push(`"${node.operator.text}"`);
   }
-  if (node.kind === 'Comment') bits.push(`"${node.text}"`);
-  if (node.kind === 'Keyword') bits.push(`"${node.keyword}"`);
-  if (node.kind === 'Argument' && node.name === undefined && node.value === undefined) bits.push('(空参)');
+  if (node.kind === 'comment') bits.push(`"${node.text}"`);
+  if (node.kind === 'keyword') bits.push(`"${node.keyword}"`);
+  if (node.kind === 'argument' && node.name === undefined && node.value === undefined) bits.push('(空参)');
   if (showPos) bits.push(`[${node.stOffset}, ${node.enOffset})`);
 
   console.log(`${pad}${node.kind}${bits.length ? ' ' + bits.join(' ') : ''}`);

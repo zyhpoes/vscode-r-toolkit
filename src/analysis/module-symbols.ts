@@ -92,7 +92,7 @@ export function resolveAttachNameDefinition(
 
   const prev = ctx.cursorFile.tokens[wordIndex - 1];
   // 成员访问形状，不是附着进来的裸名字
-  if (prev?.kind === 'operator' && prev.text === '$') return null;
+  if (prev?.kind === 'extract' && prev.text === '$') return null;
 
   const target = attachByName.get(ctx.cursorFile.tokens[wordIndex].text);
   if (target === undefined) return null;

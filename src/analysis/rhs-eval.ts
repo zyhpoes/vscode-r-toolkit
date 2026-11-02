@@ -54,13 +54,13 @@ export function evaluateRhs(tokens: Token[], stRhs: number, env: EvalEnv): Value
   // 右边漏写（p <- 后面没内容，代码不完整）→ unknown
   if (first === undefined) return { kind: 'unknown' };
 
-  // 函数定义：func <- function(...)
-  if (first.kind === 'identifier' && first.text === 'function') return { kind: 'function' };
+  // 函数定义：func <- function(...)（function 在词法层是关键字，不是名字）
+  if (first.kind === 'keyword' && first.text === 'function') return { kind: 'function' };
 
   // 单个标识符或 $ 链开头（Person / person$Person / Person$new()）
   if (first.kind === 'identifier') {
     // 后面跟 $ → 走 $ 链求值
-    if (tokens[stRhs + 1]?.kind === 'operator' && tokens[stRhs + 1].text === '$') {
+    if (tokens[stRhs + 1]?.kind === 'extract' && tokens[stRhs + 1].text === '$') {
       return evaluateDollarChain(tokens, stRhs, env);
     }
     // 单名字：先查是不是类，再查是不是函数，都不是 → unknown
@@ -90,7 +90,7 @@ function evaluateDollarChain(tokens: Token[], stChain: number, env: EvalEnv): Va
         newNameIdx = chainNames.length;
       }
       chainNames.push(t.text);
-    } else if (t.kind === 'operator' && t.text === '$') {
+    } else if (t.kind === 'extract' && t.text === '$') {
       continue; // $ 分隔符，跳过
     } else {
       break; // 链结束（遇到 ( 等其他 token）

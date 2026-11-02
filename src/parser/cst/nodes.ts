@@ -16,14 +16,9 @@
 
 /**
  * 一段源码的位置区间。
- * 注意：这不是 VS Code 的 `Range`（那个是行 / 列）；这里是 token 下标 + 字符偏移。
- * 两个坐标系统都要：下标用来切 tokens，偏移用来算行列。CST 和 AST 两层共用。
+ * 注意：这不是 VS Code 的 `Range`（那个是行 / 列）；这里是**字符偏移**，半开区间 `[stOffset, enOffset)`。
  */
 export interface Span {
-  /** 起始 token 在 tokens 数组里的下标 */
-  stIndex: number;
-  /** 结束 token 的下标（含） */
-  enIndex: number;
   /** 起始字符偏移 */
   stOffset: number;
   /** 结束字符偏移（不含，半开区间） */
@@ -40,10 +35,9 @@ export interface CstOperator extends Span {
 
 /** 整个文件。不算表达式，不能出现在值的位置。 */
 export interface CstProgram extends Span {
-  kind: 'Program';
-  body: CstExpr[];
-  /** 语句之间的 `;`（body.length - 1 个左右，可能为空数组） */
-  separators: Span[];
+  kind: 'program';
+  /** 按源码顺序排；`;` 以 CstSemicolon 节点的形式混在里面（CST 不丢细节） */
+  body: CstListItem[];
   /** 独占一行的注释（文件头注释也在这里） */
   ownLineComments: CstComment[];
   /** 跟在代码同一行后面的注释 */
@@ -52,7 +46,7 @@ export interface CstProgram extends Span {
 
 /** 一条注释。不属于任何节点，只靠位置决定它挨着谁。 */
 export interface CstComment extends Span {
-  kind: 'Comment';
+  kind: 'comment';
   /** 含 `#` 号的原文 */
   text: string;
 }
@@ -61,13 +55,13 @@ export interface CstComment extends Span {
 
 /** 一个名字：`x`、`.x`、`..1`、`...`、带反引号的 `` `weird name` `` */
 export interface CstIdentifier extends Span {
-  kind: 'Identifier';
+  kind: 'identifier';
   text: string;
 }
 
 /** 一个字面量：`42` `"hi"` `TRUE` `NULL` `NA` `Inf` `1i` */
 export interface CstLiteral extends Span {
-  kind: 'Literal';
+  kind: 'literal';
   literalKind: 'number' | 'string' | 'logical' | 'null' | 'na' | 'complex';
   /** 源码里的原文，如 `42` / `"hi"` / `TRUE`（值本身也是语义，所以存下来） */
   text: string;
@@ -75,21 +69,43 @@ export interface CstLiteral extends Span {
 
 // ---------------------------------------------------------------- 调用与取子集
 
+/** 实参 / 下标列表：`f( … )`、`x[ … ]`、`x[[ … ]]` 里那一串 */
+export interface CstArguments extends Span {
+  kind: 'arguments';
+  /** 开括号 `(` / `[` / `[[` */
+  openSpan: Span;
+  /** 参数与逗号按源码顺序混排（CST 不丢细节） */
+  items: (CstArgument | CstComma)[];
+  /** 闭括号 `)` / `]` / `]]` */
+  closeSpan: Span;
+}
+
+/**
+ * 形参列表：`function( … )` / `\( … )` 里那一串。
+ * 和 `CstArguments` 形状一样（括号 + 逗号 + 元素），差别只在元素类型：
+ * 形参必须是名字、可以有默认值；实参什么都能传、还能空着。
+ */
+export interface CstParameters extends Span {
+  kind: 'parameters';
+  /** 开括号 `(` */
+  openSpan: Span;
+  /** 形参与逗号按源码顺序混排 */
+  items: (CstParameter | CstComma)[];
+  /** 闭括号 `)` */
+  closeSpan: Span;
+}
+
 /** `f(a, b = 2)` */
 export interface CstCall extends Span {
-  kind: 'Call';
+  kind: 'call';
   // 为什么类型是 CstExpr 而不是 CstIdentifier？因为被调用的不一定是名字
   callee: CstExpr;
-  /** 左括号 `(` 的位置（括号不是节点） */
-  openSpan: Span;
-  arguments: CstArgument[];
-  /** 右括号 `)` 的位置 */
-  closeSpan: Span;
+  arguments: CstArguments;
 }
 
 /** 调用 / 取子集里的一个参数。`f(a, )` 是合法的，所以 value 可缺。 */
 export interface CstArgument extends Span {
-  kind: 'Argument';
+  kind: 'argument';
   /** 具名参数 `b = 2` 里的 `b` */
   name?: CstIdentifier;
   value?: CstExpr;
@@ -97,88 +113,84 @@ export interface CstArgument extends Span {
 
 /** `x[1]` */
 export interface CstSubset extends Span {
-  kind: 'Subset';
+  kind: 'subset';
   target: CstExpr;
-  openSpan: Span;
   /** 下标列表；空位（`x[1, ]`）用缺 value 的 CstArgument 表示 */
-  arguments: CstArgument[];
-  closeSpan: Span;
+  arguments: CstArguments;
 }
 
 /** `x[[1]]` */
 export interface CstSubset2 extends Span {
-  kind: 'Subset2';
+  kind: 'subset2';
   target: CstExpr;
-  openSpan: Span;
-  arguments: CstArgument[];
-  closeSpan: Span;
+  arguments: CstArguments;
 }
 
 /** 取成员：`p$name` / `p@name`。两者形状一样，靠 operator.text 区分。 */
 export interface CstExtract extends Span {
-  kind: 'Extract';
-  target: CstExpr;
+  kind: 'extract';
+  lhs: CstExpr;
   operator: CstOperator;
-  member: CstIdentifier;
+  rhs: CstIdentifier;
 }
 
 // ---------------------------------------------------------------- 运算符与赋值
 
 /** 一元：`-a` `+a` `!a` `~a` `?a`（优先级见 evidence/demo3.R） */
 export interface CstUnaryOp extends Span {
-  kind: 'UnaryOp';
+  kind: 'unary';
   operator: CstOperator;
   operand: CstExpr;
 }
 
 /** 二元：`a + b`、`a %in% b`、`x |> f()`、`a:b`（符号在 operator.text 里） */
 export interface CstBinaryOp extends Span {
-  kind: 'BinaryOp';
+  kind: 'binary';
   operator: CstOperator;
   lhs: CstExpr;
   rhs: CstExpr;
 }
 
-/** 命名空间：`pkg::fn` / `pkg:::fn` */
-export interface CstNamespaceOp extends Span {
-  kind: 'NamespaceOp';
-  operator: CstOperator;
+/**
+ * 命名空间：`pkg::fn` / `pkg:::fn`。
+ * 实测（evidence/demo5.R）：`lhs` **只能是名字**（`foo()::bar`、`(pkg)::fn` 都是语法错），
+ * 而且**不能连用**（`a::b::c` 语法错）；`rhs` 也必须是名字、**不能空**（`pkg::` 语法错）。
+ */
+export interface CstNamespace extends Span {
+  kind: 'namespace';
   lhs: CstExpr;
+  operator: CstOperator;
   rhs: CstExpr;
 }
 
 /** 赋值：`x <- 1`、`1 -> x`、`x <<- 1`、`x = 1`（方向看 operator.text） */
 export interface CstAssign extends Span {
-  kind: 'Assign';
+  kind: 'assign';
   operator: CstOperator;
   lhs: CstExpr;
   rhs: CstExpr;
 }
 
-// ---------------------------------------------------------------- 函数
-
 /** `function(x, y = 1) body` 或 `\(x) body`（写法记在 keyword 里） */
 export interface CstFunction extends Span {
-  kind: 'Function';
+  kind: 'function';
   keyword: 'function' | '\\';
-  openSpan: Span;
-  parameters: CstParameter[];
-  closeSpan: Span;
+  parameters: CstParameters;
   body: CstExpr;
 }
 
 /** 一个形参：`x` 或 `x = 1` */
 export interface CstParameter extends Span {
-  kind: 'Parameter';
+  kind: 'parameter';
   name: CstIdentifier;
-  default?: CstExpr;
+  value?: CstExpr;
 }
 
 // ---------------------------------------------------------------- 控制流
 
 /** `if (cond) then else other`（`else if` 就是 alternative 里再放一个 CstIf） */
 export interface CstIf extends Span {
-  kind: 'If';
+  kind: 'if';
   openSpan: Span;
   condition: CstExpr;
   closeSpan: Span;
@@ -190,7 +202,7 @@ export interface CstIf extends Span {
 
 /** `for (i in seq) body`（`in` 不是节点） */
 export interface CstFor extends Span {
-  kind: 'For';
+  kind: 'for';
   openSpan: Span;
   variable: CstIdentifier;
   sequence: CstExpr;
@@ -200,7 +212,7 @@ export interface CstFor extends Span {
 
 /** `while (cond) body` */
 export interface CstWhile extends Span {
-  kind: 'While';
+  kind: 'while';
   openSpan: Span;
   condition: CstExpr;
   closeSpan: Span;
@@ -209,13 +221,13 @@ export interface CstWhile extends Span {
 
 /** `repeat body` */
 export interface CstRepeat extends Span {
-  kind: 'Repeat';
+  kind: 'repeat';
   body: CstExpr;
 }
 
 /** `break` / `next` */
 export interface CstKeyword extends Span {
-  kind: 'Keyword';
+  kind: 'keyword';
   keyword: 'break' | 'next';
 }
 
@@ -223,45 +235,53 @@ export interface CstKeyword extends Span {
 
 /** `{ a; b }` */
 export interface CstBlock extends Span {
-  kind: 'Block';
+  kind: 'block';
   openSpan: Span;
-  body: CstExpr[];
-  /** 语句之间的 `;` */
-  separators: Span[];
+  /** 按源码顺序排；`;` 以 CstSemicolon 节点的形式混在里面 */
+  body: CstListItem[];
   closeSpan: Span;
 }
 
 /** 括号：`(a)`。CST 里保留（原样还原 / 格式化要用）；转 AST 时去掉，只留里面那个表达式。 */
 export interface CstParen extends Span {
-  kind: 'Paren';
+  kind: 'paren';
   openSpan: Span;
   expr: CstExpr;
   closeSpan: Span;
 }
 
-/** 逗号。只有位置，没有子节点；只有 CST 有（AST 靠"列表有几个元素"表达）。 */
+/** 逗号：`f(a, b)` 里的 `,`。能出现在参数列表里，但不能当值用。 */
 export interface CstComma extends Span {
-  kind: 'Comma';
+  kind: 'comma';
+}
+
+/** 分号：`{ a; b }` 里的 `;`。能出现在语句列表里，但不能当值用。 */
+export interface CstSemicolon extends Span {
+  kind: 'semicolon';
 }
 
 // ---------------------------------------------------------------- 错误恢复（只有 CST 有）
 
 /** 认不出的片段：包住那几个 token，保证树覆盖全文。 */
 export interface CstError extends Span {
-  kind: 'Error';
+  kind: 'error';
   /** 被包住的 token 在 tokens 数组里的下标 */
   tokens: number[];
 }
 
 /** 缺了但能推断的东西：`f(a` 缺 `)`、`x <-` 缺右值。 */
 export interface CstMissing extends Span {
-  kind: 'Missing';
+  kind: 'missing';
   expected: ')' | ']' | '}' | 'expression' | 'name';
 }
 
 // ---------------------------------------------------------------- 联合类型
 
-/** 能当值用的节点。`CstProgram` 不在里面（它是文件根）。 */
+/**
+ * 能当【值】用的节点：`-a` 的 a、`if (a)` 的 a、`1 + b` 的两边，都只可能是这些。
+ * 分隔符（`,` `;`）故意不在里面 —— 它们出现在列表里，但不能当值用，
+ * 这样才能靠类型挡住 `operand: Semicolon` 这种荒谬组合。
+ */
 export type CstExpr =
   | CstIdentifier
   | CstLiteral
@@ -272,7 +292,7 @@ export type CstExpr =
   | CstExtract
   | CstUnaryOp
   | CstBinaryOp
-  | CstNamespaceOp
+  | CstNamespace
   | CstAssign
   | CstFunction
   | CstParameter
@@ -283,6 +303,11 @@ export type CstExpr =
   | CstKeyword
   | CstBlock
   | CstParen
-  | CstComma
   | CstError
   | CstMissing;
+
+/** 分隔符：能出现在列表里，但不能当值用。 */
+export type CstSeparator = CstComma | CstSemicolon;
+
+/** 语句列表（Program / Block 的 body）里的元素：表达式 + 分隔符，按源码顺序排。 */
+export type CstListItem = CstExpr | CstSeparator;

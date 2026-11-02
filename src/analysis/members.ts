@@ -79,7 +79,7 @@ export function resolveMemberDefinition(
 
   // 向前找紧邻的 '$'（wordIdx-1 必须是 '$'，否则不是成员引用）
   const dollar = tokens[wordIdx - 1];
-  if (dollar?.kind !== 'operator' || dollar.text !== '$') return null;
+  if (dollar?.kind !== 'extract' || dollar.text !== '$') return null;
 
   // 看 '$' 前是什么 → 容器。链式（a$b$c）在 chain.ts 里统一处理：补全与跳转同一套
   const before = tokens[wordIdx - 2];

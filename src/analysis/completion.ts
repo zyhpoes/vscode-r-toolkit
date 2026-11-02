@@ -58,7 +58,7 @@ export function completionTriggerAt(
   const opIndex = endToken.kind === 'identifier' ? endIndex - 1 : endIndex;
   const op = tokens[opIndex];
   const name = tokens[opIndex - 1];
-  if (op?.kind !== 'operator' || name?.kind !== 'identifier') return null;
+  if ((op?.kind !== 'extract' && op?.kind !== 'namespace') || name?.kind !== 'identifier') return null;
 
   if (op.text === '$') return { kind: 'member', containerName: name.text, containerIndex: opIndex - 1 };
   if (op.text === '::') return { kind: 'namespace', containerName: name.text, containerIndex: opIndex - 1 };

@@ -124,7 +124,7 @@ export function parseBoxImports(tokens: Token[]): BoxImport[] {
 function isBoxUseStart(tokens: Token[], i: number): boolean {
   return (
     tokens[i]?.kind === 'identifier' && tokens[i].text === 'box' &&
-    tokens[i + 1]?.kind === 'operator' && tokens[i + 1].text === '::' &&
+    tokens[i + 1]?.kind === 'namespace' && tokens[i + 1].text === '::' &&
     tokens[i + 2]?.kind === 'identifier' && tokens[i + 2].text === 'use'
   );
 }

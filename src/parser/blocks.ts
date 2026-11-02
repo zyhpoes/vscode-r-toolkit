@@ -80,7 +80,8 @@ function collectBlocks(
 ): void {
   for (let i = stIndex; i <= enIndex; i++) {
     const token = tokens[i];
-    if (token.kind !== 'identifier') continue;
+    // `R6Class` 是名字，`function` 是关键字 —— 两种都要放进来才认得出函数块
+    if (token.kind !== 'identifier' && token.kind !== 'keyword') continue;
 
     let block: Block | undefined;
     switch (token.text) {

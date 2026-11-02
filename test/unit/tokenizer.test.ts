@@ -26,14 +26,14 @@ describe('tokenize 基本切分', () => {
       ['identifier', 'R6Class'],
       ['operator', '('],
       ['string', 'Person'],
-      ['operator', ','],
+      ['comma', ','],
       ['identifier', 'public'],
       ['operator', '='],
       ['identifier', 'list'],
       ['operator', '('],
       ['identifier', 'initialize'],
       ['operator', '='],
-      ['identifier', 'function'],
+      ['keyword', 'function'],
       ['operator', '('],
       ['identifier', 'name'],
       ['operator', ')'],
@@ -66,7 +66,7 @@ describe('tokenize 基本切分', () => {
   it('self$name 被切为三个 token（$ 是关键分隔）', () => {
     const tokens = tokenize('self$name');
     expect(texts(tokens)).toEqual(['self', '$', 'name']);
-    expect(kinds(tokens)).toEqual(['identifier', 'operator', 'identifier']);
+    expect(kinds(tokens)).toEqual(['identifier', 'extract', 'identifier']);
   });
 
   it('反引号标识符', () => {
@@ -98,6 +98,23 @@ describe('tokenize 基本切分', () => {
   it('命名空间运算符 :: 和 :::', () => {
     expect(texts(tokenize('R6::R6Class'))).toEqual(['R6', '::', 'R6Class']);
     expect(texts(tokenize('R6:::R6Class'))).toEqual(['R6', ':::', 'R6Class']);
+    expect(kinds(tokenize('R6::R6Class'))).toEqual(['identifier', 'namespace', 'identifier']);
+    expect(kinds(tokenize('R6:::R6Class'))).toEqual(['identifier', 'namespace', 'identifier']);
+  });
+
+  // 这 4 组符号从 operator 里单独分出来，和 CST 节点类型一一对应；
+  // 分出来后解析器只看 kind 就能分派，不用再 `kind === 'operator' && text === '$'` 判两次。
+  it('取成员 $ @ 是 extract；逗号是 comma；分号是 semicolon', () => {
+    expect(kinds(tokenize('a$b'))).toEqual(['identifier', 'extract', 'identifier']);
+    expect(kinds(tokenize('a@b'))).toEqual(['identifier', 'extract', 'identifier']);
+    expect(kinds(tokenize('f(a, b)'))).toEqual(['identifier', 'operator', 'identifier', 'comma', 'identifier', 'operator']);
+    expect(kinds(tokenize('a; b'))).toEqual(['identifier', 'semicolon', 'identifier']);
+    // 括号仍留在 operator 里（不拆：拆了还得看 text，收益小）
+    expect(kinds(tokenize('(a)'))).toEqual(['operator', 'identifier', 'operator']);
+    // 其余运算符也仍是 operator
+    expect(kinds(tokenize('a + b'))).toEqual(['identifier', 'operator', 'identifier']);
+    expect(kinds(tokenize('a %in% b'))).toEqual(['identifier', 'operator', 'identifier']);
+    expect(kinds(tokenize('a <- b'))).toEqual(['identifier', 'operator', 'identifier']);
   });
 
   it('数字：整数、小数、.5', () => {
@@ -111,6 +128,28 @@ describe('tokenize 基本切分', () => {
     const tokens = tokenize("'abc'");
     expect(texts(tokens)).toEqual(['abc']);
     expect(kinds(tokens)).toEqual(['string']);
+  });
+
+  it('关键字是 keyword（9 个），不是 identifier', () => {
+    for (const kw of ['if', 'else', 'repeat', 'while', 'for', 'in', 'next', 'break', 'function']) {
+      expect(kinds(tokenize(kw))).toEqual(['keyword']);
+    }
+  });
+
+  it('特殊常量是 constant（10 个），不是 keyword 也不是 identifier', () => {
+    for (const c of ['TRUE', 'FALSE', 'NULL', 'NA', 'NA_integer_', 'NA_real_', 'NA_character_', 'NA_complex_', 'Inf', 'NaN']) {
+      expect(kinds(tokenize(c))).toEqual(['constant']);
+    }
+  });
+
+  it('关键字与常量都大小写敏感：小写写法是普通名字', () => {
+    // R 里 true / null / inf / na 都是普通名字（R 大小写敏感）
+    for (const name of ['true', 'True', 'false', 'null', 'NULL_', 'inf', 'na', 'nan']) {
+      expect(kinds(tokenize(name))).toEqual(['identifier']);
+    }
+    // T / F 也是普通名字（可以赋值）
+    expect(kinds(tokenize('T'))).toEqual(['identifier']);
+    expect(kinds(tokenize('F'))).toEqual(['identifier']);
   });
 });
 

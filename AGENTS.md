@@ -98,6 +98,9 @@ R6 只是**举例用的最复杂场景** —— 用它开头讲问题，不代�
 | word | 光标下的那个标识符（token） | 各查询函数 |
 | hit | 查询命中（找到了） | 同上 |
 | offset | 从文件开头数第几个字符（0 起） | 全项目 |
+| **unary** | **一元运算符**：只作用于一个操作数的运算符，都是前缀（`-a` / `!a` / `~a` / `+a` / `?a`） | `parser/cst-parser.ts`、`evidence/demo3.R` |
+| **binary** | **二元运算符**：作用于两个操作数的运算符（`a + b` / `a %in% b` / `x <- 1`）。注意 `$` `@` `::` `[` 虽是二元，但贴在表达式右边、优先级最高，tree-sitter 里单独叫 `extract_operator` / `namespace_operator`，不算 `binary_operator` | 同上、`evidence/demo4.R` |
+| prefix / infix / postfix | 运算符**写的位置**（前缀 / 中缀 / 后缀）。和 unary / binary（操作数**个数**）是两套说法：R 里 unary 一定是 prefix，但 binary 不一定是 infix（`$` 就是 binary 但贴右边） | 全项目 |
 | line / character | 行号 / 列号（0 起），VS Code 用的格式 | 全项目 |
 
 > 注意：本项目的 **binding（赋值记录）≠ R6 的 active binding（active 绑定）**。

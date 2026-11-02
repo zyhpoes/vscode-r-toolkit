@@ -11,13 +11,45 @@
  *   - 其它符号：运算符，按"最长匹配"（如 <-、<<-、%>%）
  */
 
-/** token 种类 */
+// token 种类
 export type TokenKind =
-  | 'identifier' // 名字：R6Class、Person、self
+  | 'identifier' // 名字：R6Class、Person、self（含 `反引号标识符`）
+  | 'keyword' // 关键字：if / else / for / in / function …（语法层就不能当名字用）
+  | 'constant' // 特殊常量：TRUE / NULL / NA / Inf …（语法上合法，只是不能赋值）
   | 'string' // 字符串（存内容，不含引号）
   | 'number' // 数字字面量
-  | 'operator' // 符号：<- $ ( ) { } , 等
+  | 'extract' // 取成员：$ @
+  | 'namespace' // 命名空间：:: :::
+  | 'comma' // 逗号：,
+  | 'semicolon' // 分号：;
+  | 'operator' // 其余运算符：+ - * / ^ : %in% <- = |> ，以及括号 ( ) [ ] [[ ]] { }
   | 'comment'; // 注释：# 到行尾
+
+/**
+ * R 的关键字（9 个）。依据：R 自己 getParseData 给的 token 是 IF / ELSE / FOR / IN / …
+ * 写 `if <- 1` 是**语法错误**（解析期就报 unexpected assignment）。
+ */
+const R_KEYWORDS = new Set(['if', 'else', 'repeat', 'while', 'for', 'in', 'next', 'break', 'function']);
+
+/**
+ * R 的特殊常量。依据：getParseData 里 TRUE/FALSE/NA/Inf/NaN 是 NUM_CONST，NULL 是 NULL_CONST
+ * （实测脚本待补，见 `docs/技术债.md`）。
+ * 和关键字的区别：`TRUE <- 1` **能解析**（语法合法），只在赋值时报 invalid left-hand side。
+ * 注意大小写敏感：true / True / null / inf / na 都是普通名字。
+ * 也不含 T / F —— 它们是普通名字，可以赋值（`T <- 1` 合法）。
+ */
+const R_CONSTANTS = new Set([
+  'TRUE',
+  'FALSE',
+  'NULL',
+  'NA',
+  'NA_integer_',
+  'NA_real_',
+  'NA_character_',
+  'NA_complex_',
+  'Inf',
+  'NaN',
+]);
 
 /**
  * 一个 token：种类 + 文本 + 原文区间 `[stOffset, enOffset)`（字符偏移，右端不含）。
@@ -116,7 +148,10 @@ export function tokenize(text: string, keepComment = false): Token[] {
         while (i < n && isIdentifierPart(text[i])) {
           i++;
         }
-        tokens.push({ kind: 'identifier', text: text.slice(start, i), stOffset: start, enOffset: i });
+        const word = text.slice(start, i);
+        // 关键字 / 特殊常量按"长得像名字"切出来之后，再按原文精确判定（R 大小写敏感，不做 toUpperCase）
+        const kind: TokenKind = R_KEYWORDS.has(word) ? 'keyword' : R_CONSTANTS.has(word) ? 'constant' : 'identifier';
+        tokens.push({ kind, text: word, stOffset: start, enOffset: i });
       }
       continue;
     }
@@ -124,10 +159,29 @@ export function tokenize(text: string, keepComment = false): Token[] {
     // 运算符：按"最长匹配"吃（<-、<<-、->>、%>% 等）
     const start = i;
     i += operatorLength(text, i);
-    tokens.push({ kind: 'operator', text: text.slice(start, i), stOffset: start, enOffset: i });
+    const symbol = text.slice(start, i);
+    tokens.push({ kind: operatorKindOf(symbol), text: symbol, stOffset: start, enOffset: i });
   }
 
   return tokens;
+}
+
+/**
+ * 把切出来的运算符文本分成具体种类。
+ *
+ * 只有 4 组符号需要单独分（它们和 CST 节点类型一一对应）：
+ *   $ @        → extract    （CstExtract）
+ *   :: :::     → namespace  （CstNamespace）
+ *   ,          → comma      （CstComma）
+ *   ;          → semicolon  （CstSemicolon）
+ * 其余（+ - * / ^ : %in% <- = |> 以及括号）都算 operator。
+ */
+function operatorKindOf(symbol: string): TokenKind {
+  if (symbol === '$' || symbol === '@') return 'extract';
+  if (symbol === '::' || symbol === ':::') return 'namespace';
+  if (symbol === ',') return 'comma';
+  if (symbol === ';') return 'semicolon';
+  return 'operator';
 }
 
 /** 字符工具：是否为数字 */

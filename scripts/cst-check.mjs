@@ -22,45 +22,46 @@ import { build } from 'esbuild';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUNDLE = path.join(ROOT, 'out', 'cst-check.bundle.cjs');
 
-/** 把我们的 CST 压成骨架：只留结构、运算符、名字；字面量统一写 NUM */
+/** 把我们的 CST 压成骨架：只留结构、运算符、名字；字面量统一写 NUM；分隔符跳过（R 那边也没有） */
 function toSexp(node) {
   if (node === null || node === undefined) return '?';
   switch (node.kind) {
-    case 'Identifier':
+    case 'comma':
+    case 'semicolon':
+      return '';
+    case 'identifier':
       return node.text;
-    case 'Literal':
+    case 'literal':
       return 'NUM';
-    case 'Paren':
+    case 'paren':
       return toSexp(node.expr); // 骨架里括号不体现（R 的 deparse 会加回括号，见下面注释）
-    case 'BinaryOp':
-    case 'Assign':
-    case 'NamespaceOp':
+    case 'binary':
+    case 'assign':
+    case 'namespace':
       return `(${node.operator.text} ${toSexp(node.lhs)} ${toSexp(node.rhs)})`;
-    case 'UnaryOp':
+    case 'unary':
       return `(${node.operator.text} ${toSexp(node.operand)})`;
-    case 'Extract':
-      return `(${node.operator.text} ${toSexp(node.target)} ${toSexp(node.member)})`;
-    case 'Call': {
-      const args = node.arguments.map(toSexp).filter((s) => s !== '');
+    case 'extract':
+      return `(${node.operator.text} ${toSexp(node.lhs)} ${toSexp(node.rhs)})`;
+    case 'call': {
+      const args = node.arguments.items.map(toSexp).filter((s) => s !== '');
       return `(${toSexp(node.callee)}${args.length ? ` ${args.join(' ')}` : ''})`;
     }
-    case 'Argument':
+    case 'argument':
       // 空参（f(a, ) / x[1, ]）在骨架里直接跳过，和 R 的输出对齐
       if (node.value === undefined) return '';
       return node.name === undefined ? toSexp(node.value) : `(= ${node.name.text} ${toSexp(node.value)})`;
-    case 'Subset': {
-      const args = node.arguments.map(toSexp).filter((s) => s !== '');
+    case 'subset': {
+      const args = node.arguments.items.map(toSexp).filter((s) => s !== '');
       return `([ ${toSexp(node.target)}${args.length ? ` ${args.join(' ')}` : ''})`;
     }
-    case 'Subset2': {
-      const args = node.arguments.map(toSexp).filter((s) => s !== '');
+    case 'subset2': {
+      const args = node.arguments.items.map(toSexp).filter((s) => s !== '');
       return `([[ ${toSexp(node.target)}${args.length ? ` ${args.join(' ')}` : ''})`;
     }
-    case 'Comma':
-      return ',';
-    case 'Error':
+    case 'error':
       return 'ERR';
-    case 'Missing':
+    case 'missing':
       return 'MISSING';
     default:
       return String(node.kind);
@@ -157,7 +158,9 @@ async function main() {
   cases.forEach((code, i) => {
     const toks = tokenize(code, true);
     const program = parseCst(toks, (a, b) => !code.slice(a, b).includes('\n'));
-    const mine = program.body.map(toSexp).map(normalizeSexp).join(' ; ');
+    // body 里混着 `;` 节点，比较前过滤掉（R 的 sexp 也没有分号）
+    const items = program.body.map(toSexp).filter((s) => s !== '');
+    const mine = items.map(normalizeSexp).join(' ; ');
     const theirs = (rOut[i] ?? '<无输出>').trim();
     const expected = EXPECTED_DIFF.get(code);
     const ok = mine === theirs || expected !== undefined;

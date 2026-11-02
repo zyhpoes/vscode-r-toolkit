@@ -29,17 +29,18 @@ export function splitTopLevel(
   // 从开括号的下一个开始，扫到闭括号前结束
   for (let j = openIndex + 1; j < closeIndex; j++) {
     const t = tokens[j];
-    // 只有运算符参与切分判断（括号进/出深度、逗号分隔），其他 token 跳过
+    // 括号算深度；逗号只在顶层才切。
+    // 注意：逗号是独立的 'comma' 种类（不是 'operator'），括号仍留在 'operator' 里。
     if (t.kind === 'operator') {
       if (t.text === '(' || t.text === '{' || t.text === '[' || t.text === '[[') {
         depth++; // 进嵌套：里面的逗号不算顶层
       } else if (t.text === ')' || t.text === '}' || t.text === ']' || t.text === ']]') {
         depth--; // 出嵌套
-      } else if (t.text === ',' && depth === 0) {
-        // 顶层逗号：当前块结束（[stItemIndex, j)），新块从逗号后开始
-        ranges.push([stItemIndex, j]);
-        stItemIndex = j + 1;
       }
+    } else if (t.kind === 'comma' && depth === 0) {
+      // 顶层逗号：当前块结束（[stItemIndex, j)），新块从逗号后开始
+      ranges.push([stItemIndex, j]);
+      stItemIndex = j + 1;
     }
   }
   // 最后一块没有"结尾逗号"触发收尾，所以循环结束后必须手动补上 [stItemIndex, closeIndex)。
