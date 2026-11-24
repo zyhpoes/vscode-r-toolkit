@@ -45,7 +45,7 @@ function toSexp(node) {
       return `(${node.operator.text} ${toSexp(node.lhs)} ${toSexp(node.rhs)})`;
     case 'call': {
       const args = node.arguments.items.map(toSexp).filter((s) => s !== '');
-      return `(${toSexp(node.callee)}${args.length ? ` ${args.join(' ')}` : ''})`;
+      return `(${toSexp(node.target)}${args.length ? ` ${args.join(' ')}` : ''})`;
     }
     case 'argument':
       // 空参（f(a, ) / x[1, ]）在骨架里直接跳过，和 R 的输出对齐

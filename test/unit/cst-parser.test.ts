@@ -40,7 +40,7 @@ function sexp(node: CstExpr | CstSeparator | null | undefined): string {
       return `(${node.operator.text} ${sexp(node.lhs)} ${sexp(node.rhs)})`;
     case 'call': {
       const args = node.arguments.items.map(sexp).filter((s) => s !== '');
-      return `(${sexp(node.callee)}${args.length ? ` ${args.join(' ')}` : ''})`;
+      return `(${sexp(node.target)}${args.length ? ` ${args.join(' ')}` : ''})`;
     }
     case 'argument':
       // 空参（f(a, ) / x[1, ]）在骨架里跳过，和 R 的 parse 输出对齐

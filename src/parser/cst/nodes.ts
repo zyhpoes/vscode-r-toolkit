@@ -99,7 +99,7 @@ export interface CstParameters extends Span {
 export interface CstCall extends Span {
   kind: 'call';
   // 为什么类型是 CstExpr 而不是 CstIdentifier？因为被调用的不一定是名字
-  callee: CstExpr;
+  target: CstExpr;
   arguments: CstArguments;
 }
 

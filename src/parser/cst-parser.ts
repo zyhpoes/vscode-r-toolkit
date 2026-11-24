@@ -180,7 +180,7 @@ export function parseCst(
         else closeIndex = Math.max(openIndex, pos - 1);
         node = {
           kind: 'call',
-          callee: node,
+          target: node,
           arguments: {
             kind: 'arguments',
             openSpan: spanOf(openIndex, openIndex),

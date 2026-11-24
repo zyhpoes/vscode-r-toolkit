@@ -13,7 +13,7 @@ import type { Token } from '../tokenizer';
 import type { TextLines } from '../../utils/text';
 import { matchBracket, BRACKET_RMAP } from '../brackets';
 import { UNARY_PRECEDENCE_MAP, RIGHT_ASSOC, binaryPrecedence } from './precedence';
-import { constantKindOf } from './utils';
+import { constantKindOf, parseComments } from './utils';
 import type {
   CstArgument,
   CstArguments,
@@ -23,94 +23,27 @@ import type {
   CstListItem,
   CstOperator,
   CstProgram,
-  Span,
 } from './nodes';
+import { BaseCST } from './base';
+import { ParseKeyword } from './keyword';
 
-export class ParseCST {
-  // 当前读取的坐标位置
-  private curIndex = 0;
 
-  // 从文本内容提取到的工具
-  private readonly tokens: Token[];
-  private readonly lines: TextLines;
-
+export class ParseCST extends BaseCST {
   // 注解字段
-  private readonly ownLineComments: CstComment[] = [];
-  private readonly trailingComments: CstComment[] = [];
+  private readonly ownLineComments: CstComment[];
+  private readonly trailingComments: CstComment[];
+
+  /** 关键字构造（if / 将来的 while 等）全部委托给它，本类只管表达式层 */
+  private readonly keyword = new ParseKeyword(this);
 
   constructor(tokens: Token[], lines: TextLines) {
-    this.lines = lines;
-
-    // 先用全量 token 分类注解，再把注解剔掉：解析阶段一律当空白
-    this.fillComments(tokens);
-    this.tokens = tokens.filter((token) => token.kind !== 'comment');
-  }
-
-  // 判断相邻的Token是否在同一行
-  private isSameLine(t1: Token, t2: Token): boolean {
-    return this.lines.positionAt(t1.stOffset).line === this.lines.positionAt(t2.stOffset).line;
-  }
-
-  // 提取当前坐标的Token，但是坐标保持不变
-  private peek(offset = 0): Token | undefined {
-    return this.tokens[this.curIndex + offset];
-  }
-
-  // 把「token 下标区间」换算成节点要的 Span（节点只存字符偏移，不存下标）。
-  // 下标越界时兜底成 0：`{}` 空块、`CstMissing` 占位都会传越界下标。
-  private spanOf(stIndex: number, enIndex: number): Span {
-    return {
-      stOffset: this.tokens[stIndex]?.stOffset ?? 0,
-      enOffset: this.tokens[enIndex]?.enOffset ?? this.tokens[stIndex]?.stOffset ?? 0,
-    };
-  }
-
-  // 填充注解
-  private fillComments(tokens: Token[]): void {
-    // 注解的跨度就是它自己那个 token 的跨度，直接取，不经过 spanOf
-    // （spanOf 读的是 this.tokens，那会儿还是全量数组，用下标会错位）
-    const commentOf = (token: Token): CstComment => ({
-      kind: 'comment',
-      text: token.text,
-      stOffset: token.stOffset,
-      enOffset: token.enOffset,
-    });
-
-    // 第一个Token需要特殊判断
-    const token = tokens[0];
-    // 第一个token如果为注解，那这一行一定是整行注解
-    if (token !== undefined && token.kind === 'comment') {
-      this.ownLineComments.push(commentOf(token));
-    }
-
-    for (let i = 1; i < tokens.length; i++) {
-      const preToken = tokens[i - 1];
-      const curToken = tokens[i];
-
-      // 如果当前Token不为注解，则无意义。直接跳过
-      if (curToken.kind !== 'comment') continue;
-
-      const comment = commentOf(curToken);
-      if (this.isSameLine(preToken, curToken)) {
-        this.trailingComments.push(comment);
-      } else {
-        this.ownLineComments.push(comment);
-      }
-    }
-  }
-
-  /**
-   * 括号没配对（`f(a` / `(1 + 2`）：把从 stIndex 到文件尾整段兜成一个 error 节点，解析到此结束。
-   *
-   * 策略是「默认代码是对的」：括号不配对说明用户还没写完或者写错了，
-   * 这一块不提供智能，也不去猜它到哪结束 —— 直接放到文件尾。
-   */
-  private brokenToEnd(stIndex: number): CstExpr {
-    const enIndex = Math.max(stIndex, this.tokens.length - 1);
-    const indices: number[] = [];
-    for (let i = stIndex; i <= enIndex; i++) indices.push(i);
-    this.curIndex = this.tokens.length;
-    return { kind: 'error', tokens: indices, ...this.spanOf(stIndex, enIndex) };
+    // 先用全量 token 把注释分成两堆，再把注释剔掉：解析阶段一律当空白。
+    // 归类是纯函数（见 cst/utils.ts），这里不关心它是怎么分的。
+    // 注意：super() 之前不能碰 this，所以先把结果算好。
+    const { ownLine, trailing } = parseComments(tokens, lines);
+    super(tokens.filter((token) => token.kind !== 'comment'));
+    this.ownLineComments = ownLine;
+    this.trailingComments = trailing;
   }
 
   /**
@@ -141,9 +74,9 @@ export class ParseCST {
   }
 
   /**
-   * 一元运算符：`-a` / `+a` / `!a` / `~a`。
+   * 前缀运算符：`-a` / `+a` / `!a` / `~a`。
    */
-  private parseUnary(token: Token, index: number): CstExpr {
+  private parsePrefix(token: Token, index: number): CstExpr {
     const operator: CstOperator = { ...this.spanOf(index, index), text: token.text };
     const operand = this.parseExpr(UNARY_PRECEDENCE_MAP[token.text]);
 
@@ -166,9 +99,13 @@ export class ParseCST {
   }
 
   private parseAtom(token: Token, index: number): CstExpr {
-    // 括号和一元交给各自的方法：它们要回调 parseExpr，单独放才好读
+    // 关键字构造（if / 将来的 while 等）全部交给 cst/keyword.ts
+    if (token.kind === 'keyword') return this.keyword.parse(token, index);
+
+    // 括号 / 块 / 一元交给各自的方法：它们要回调 parseExpr，单独放才好读
     if (token.kind === 'operator' && token.text === '(') return this.parseBracket(token, index);
-    if (token.kind === 'operator' && token.text in UNARY_PRECEDENCE_MAP) return this.parseUnary(token, index);
+    if (token.kind === 'operator' && token.text === '{') return this.parseBlock(token, index);
+    if (token.kind === 'operator' && token.text in UNARY_PRECEDENCE_MAP) return this.parsePrefix(token, index);
 
     // 如果是变量名
     if (token.kind === 'identifier') {
@@ -283,33 +220,44 @@ export class ParseCST {
     };
   }
 
-  /** 调用：`f(...)`。调用方已经 peek 到 `(`，这里用 matchBracket 定范围后再解析。 */
-  private parseCall(node: CstExpr, index: number): CstExpr | null {
+  /** 带括号的后缀：调用 `f(...)`、取子集 `x[1]` / `x[[1]]` */
+  private parseBracketed(node: CstExpr, index: number): CstExpr | null {
     const openToken = this.peek();
-    if (openToken?.kind !== 'operator' || openToken.text !== '(') return null;
+    if (openToken?.kind !== 'operator') return null;
+    const openChar = openToken.text;
+    // (: 表示函数调用，比如 f(x)
+    // [: 表示取子集x[1]
+    // [[: 表示取子集x[[1]]
+    if (openChar !== '(' && openChar !== '[' && openChar !== '[[') return null;
 
     const openIndex = this.curIndex;
-    const closeIndex = matchBracket(this.tokens, openIndex, '(');
+    const closeIndex = matchBracket(this.tokens, openIndex, openChar);
     if (closeIndex === -1) return this.brokenToEnd(index);
 
     this.curIndex = openIndex + 1; // 进括号
     const args = this.parseArguments(openIndex, closeIndex);
-    this.curIndex = closeIndex + 1; // 跳过 ")"
+    this.curIndex = closeIndex + 1; // 跳过闭括号
+    const span = this.spanOf(index, closeIndex);
 
-    return {
-      kind: 'call',
-      callee: node,
-      arguments: args,
-      ...this.spanOf(index, closeIndex),
-    };
+    const kind = openChar === '(' ? 'call' : openChar === '[' ? 'subset' : 'subset2';
+    return { kind: kind, target: node, arguments: args, ...span };
   }
 
+  /**
+   * 后缀层：把"一个值 + 贴在它右边的一串后缀"读完。
+   *
+   * 后缀就是 `f(...)`、`x[...]`、`p$q`、`pkg::fn` 这些——它们比任何中缀运算符都紧，
+   * 所以只要下一个 token 认得出来是后缀，就一直往上贴，直到贴不动为止。
+   */
   private parsePostfix(node: CstExpr, index: number): CstExpr {
-    const next =
-      this.parseExtractOrNamespace(node, index) ??
-      this.parseCall(node, index);
-    if (next === null) return node; // 不是后缀 → 收工，剩下的交给上层
-    return this.parsePostfix(next, index);
+    let current = node;
+    for (;;) {
+      const next =
+        this.parseExtractOrNamespace(current, index) ??
+        this.parseBracketed(current, index);
+      if (next === null) return current; // 不是后缀 → 收工，剩下的交给上层
+      current = next;
+    }
   }
 
   /**
@@ -322,8 +270,10 @@ export class ParseCST {
    *
    * 门槛为什么能表达优先级：左边已经读好了，右边只让"比我紧"的运算符参与；
    * 比我还松的立刻返回、交回上层 —— 分组就是这么自然出来的。
+   *
+   * public：cst/keyword.ts 的 if 规则要用它回到表达式层。
    */
-  private parseExpr(minPrecedence: number): CstExpr | null {
+  public parseExpr(minPrecedence: number): CstExpr | null {
     // 先把左边那个操作数读出来：一个原子 + 贴在它右边的后缀
     const index = this.curIndex;
     const token = this.peek();
@@ -371,18 +321,58 @@ export class ParseCST {
     }
   }
 
-  // 将文本内容解析为CST树结构
-  parse(): CstProgram {
+  /**
+   * `if (cond) yes else no`。
+   *
+   * 调用方（parseAtom）已经吃掉 `if`，所以这里 curIndex 指向 `(`。
+   * `else if` 不需要特殊处理：`else` 后面的体交给 parseExpr，如果又是个 `if`，
+   * parseAtom 会再分派回来，递归天然形成链（实测 R 的树也是这么嵌套的）。
+   *
+   * 已知代价：因为没有换行信息，`if (a) b` 换行 `else c` 我们也会接受；
+   * R 在顶层不接受（必须写在同一行），但在 {} 里接受。记在技术债里。
+   */
+  /**
+   * 花括号块：`{ a; b }`。
+   *
+   * 块在 R 里是一个【值】（`x <- { 1 + 2 }` 合法），所以和 `( )` 一样由 parseAtom 调用。
+   * 里面是【语句列表】：表达式和 `;` 混排，读到配对的 `}` 之前为止。
+   */
+  private parseBlock(openToken: Token, index: number): CstExpr {
+    const closeIndex = matchBracket(this.tokens, index, openToken.text);
+    if (closeIndex === -1) return this.brokenToEnd(index);
+
+    this.curIndex = index + 1; // 进块
+    const body = this.parseBody(closeIndex);
+    this.curIndex = closeIndex + 1; // 跳过 '}'
+
+    return {
+      kind: 'block',
+      openSpan: this.spanOf(index, index),
+      body,
+      closeSpan: this.spanOf(closeIndex, closeIndex),
+      ...this.spanOf(index, closeIndex),
+    };
+  }
+
+  /**
+   * 语句列表：表达式和 `;` 按源码顺序混排，读到 enIndex 之前为止。
+   *
+   * 两种地方都用它，只是上界不同：
+   *   块体   → 闭括号 `}` 的下标
+   *   程序体 → tokens.length
+   *
+   * 认不出的东西（多出来的 `)` `]`、写坏的符号）不丢弃：记一个 error 节点再往下走，
+   * 否则后面的代码会整段消失。这是「一个 token 都不许丢」这条规矩的落地处。
+   */
+  private parseBody(enIndex: number): CstListItem[] {
     const body: CstListItem[] = [];
 
-    while (this.curIndex < this.tokens.length) {
+    while (this.curIndex < enIndex) {
       const node = this.parseExpr(0);
       if (node === null) {
-        // 语句位置遇到收尾符（`(1 + 2 }` 的 `}`）或者认不出的东西：
-        // 一个 token 都不许丢 —— 记一个 Error 再往下走，否则后面的代码会整段消失。
-        const index = this.curIndex;
+        const stIndex = this.curIndex;
         this.curIndex += 1;
-        body.push({ kind: 'error', tokens: [index], ...this.spanOf(index, index) });
+        body.push({ kind: 'error', tokens: [stIndex], ...this.spanOf(stIndex, stIndex) });
         continue;
       }
       body.push(node);
@@ -393,6 +383,13 @@ export class ParseCST {
         this.curIndex += 1;
       }
     }
+
+    return body;
+  }
+
+  // 将文本内容解析为CST树结构
+  parse(): CstProgram {
+    const body = this.parseBody(this.tokens.length);
 
     return {
       kind: 'program',
