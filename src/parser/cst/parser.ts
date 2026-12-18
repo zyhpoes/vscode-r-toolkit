@@ -20,7 +20,9 @@ import type {
   CstComma,
   CstComment,
   CstExpr,
+  CstExtract,
   CstListItem,
+  CstNamespace,
   CstOperator,
   CstProgram,
 } from './nodes';
@@ -128,23 +130,78 @@ export class ParseCST extends BaseCST {
   }
 
   /**
-   * 取成员 / 命名空间：`p$name` `p@name` `pkg::fn` `pkg:::fn`。
+   * 这个函数负责处理 `$` 或 `@` 两种连接符.
    *
-   * 四种写法形状一样（运算符 + 紧跟一个名字），只有一处不同：
-   * `::` 左边只能是名字（`(pkg)::fn`、`a$b::c` 在 R 里都是语法错），`$` `@` 没有这个限制。
-   * 节点 kind 直接取 token 的 kind —— 词法和语法的种类已经统一成小写，同名同值。
+   * 右边是名字: 生成 CstIdentifier, 例如 p$name.
+   * 右边缺失或遇到语句边界: 生成 CstMissing, 例如 p$、p$;、f(p$).
+   * 右边有 token 但不是当前支持的 identifier: 生成 CstError, 例如 p$1.
    */
-  private parseExtractOrNamespace(node: CstExpr, index: number): CstExpr | null {
-    const opToken = this.peek(); // 操作符 $ @ :: :::
+  private parseExtract(node: CstExpr, index: number): CstExtract | null {
+    // 连接符 $ @
+    const opToken = this.peek();
+    const opIndex = this.curIndex;
+    // 如果不是`$`或`@`连接符
+    if (opToken?.kind !== 'extract') return null;
+
+    const operator = { ...this.spanOf(opIndex, opIndex), text: opToken.text };
+    
+    // 连接符右边的token, 根据右边token的类型来判断走哪一条路线
+    const rightToken = this.peek(1);
+    const rightIndex = opIndex + 1;
+
+    // 右边是 identifier，属于 CstIdentifier
+    if (rightToken?.kind === 'identifier') {
+      this.curIndex = rightIndex + 1;
+      return {
+        kind: 'extract',
+        lhs: node,
+        operator,
+        rhs: { kind: 'identifier', text: rightToken.text, ...this.spanOf(rightIndex, rightIndex) },
+        ...this.spanOf(index, rightIndex),
+      };
+    }
+
+    // 右边缺失或遇到边界”, 属于CstMissing
+    if (
+      rightToken === undefined ||
+      rightToken.kind === 'comma' ||
+      rightToken.kind === 'semicolon' ||
+      (rightToken.kind === 'operator' && BRACKET_RMAP.has(rightToken.text))
+    ) {
+      this.curIndex = rightIndex;
+      const at = operator.enOffset;
+      return {
+        kind: 'extract',
+        lhs: node,
+        operator,
+        rhs: { kind: 'missing', expected: 'name', stOffset: at, enOffset: at },
+        ...this.spanOf(index, opIndex),
+      };
+    }
+
+    // 右边不是 identifier，属于 CstError
+    this.curIndex = rightIndex + 1;
+    return {
+      kind: 'extract',
+      lhs: node,
+      operator,
+      rhs: { kind: 'error', tokens: [rightIndex], ...this.spanOf(rightIndex, rightIndex) },
+      ...this.spanOf(index, rightIndex),
+    };
+  }
+
+  /**
+   * 命名空间：`pkg::fn` / `pkg:::fn`.
+   *
+   * `::` 左边只能是名字（`(pkg)::fn`、`a$b::c` 在 R 里都是语法错）, 右边也不能空.
+   */
+  private parseNamespace(node: CstExpr, index: number): CstNamespace | null {
+    const opToken = this.peek(); // 操作符 :: :::
     const rightToken = this.peek(1); // 操作符右边的名字
 
-    // 操作为空，无法判断直接返回
     if (opToken === undefined) return null;
-    // 该函数只处理extract/namespace类型的操作符
-    if (opToken.kind !== 'extract' && opToken.kind !== 'namespace') return null;
-    // `::` 左边只能是名字：(pkg)::fn、a$b::c 在 R 里都是语法错；`$` 左边可以是任意表达式（f()$x 合法）
-    if (opToken.kind === 'namespace' && node.kind !== 'identifier') return null;
-    // 要求右边必须是变量名
+    if (opToken.kind !== 'namespace') return null;
+    if (node.kind !== 'identifier') return null;
     if (rightToken === undefined || rightToken.kind !== 'identifier') return null;
 
     // 记录操作符的坐标
@@ -152,7 +209,7 @@ export class ParseCST extends BaseCST {
     // 能走到这里说明已经决定要吃掉 opToken / rightToken 这两个 token 了
     this.curIndex += 2;
     return {
-      kind: opToken.kind,
+      kind: 'namespace',
       lhs: node,
       operator: { ...this.spanOf(opIndex, opIndex), text: opToken.text },
       rhs: { kind: 'identifier', text: rightToken.text, ...this.spanOf(opIndex + 1, opIndex + 1) },
@@ -253,7 +310,8 @@ export class ParseCST extends BaseCST {
     let current = node;
     for (;;) {
       const next =
-        this.parseExtractOrNamespace(current, index) ??
+        this.parseExtract(current, index) ??
+        this.parseNamespace(current, index) ??
         this.parseBracketed(current, index);
       if (next === null) return current; // 不是后缀 → 收工，剩下的交给上层
       current = next;

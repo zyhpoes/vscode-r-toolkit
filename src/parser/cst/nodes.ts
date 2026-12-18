@@ -126,12 +126,15 @@ export interface CstSubset2 extends Span {
   arguments: CstArguments;
 }
 
-/** 取成员：`p$name` / `p@name`。两者形状一样，靠 operator.text 区分。 */
+/**
+ * 取成员：`p$name` / `p@name`。两者形状一样，靠 operator.text 区分。
+ * 右值正常情况下是名字；缺失时是 CstMissing，非法时是 CstError。
+ */
 export interface CstExtract extends Span {
   kind: 'extract';
   lhs: CstExpr;
   operator: CstOperator;
-  rhs: CstIdentifier;
+  rhs: CstIdentifier | CstError | CstMissing;
 }
 
 // ---------------------------------------------------------------- 运算符与赋值
