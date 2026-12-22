@@ -156,8 +156,9 @@ export interface CstBinaryOp extends Span {
 
 /**
  * 命名空间：`pkg::fn` / `pkg:::fn`。
- * 实测（evidence/demo5.R）：`lhs` **只能是名字**（`foo()::bar`、`(pkg)::fn` 都是语法错），
- * 而且**不能连用**（`a::b::c` 语法错）；`rhs` 也必须是名字、**不能空**（`pkg::` 语法错）。
+ * 实测（evidence/demo8.R）：R 的 `::` / `:::` 两侧允许名字或字符串; 不能连用;
+ * 左侧是表达式、右侧缺失或非法时是语法错. 本项目当前只支持 identifier.
+ * 右侧缺失时用 CstMissing, 非法时用 CstError.
  */
 export interface CstNamespace extends Span {
   kind: 'namespace';

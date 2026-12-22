@@ -191,29 +191,66 @@ export class ParseCST extends BaseCST {
   }
 
   /**
-   * 命名空间：`pkg::fn` / `pkg:::fn`.
+   * 这个函数负责处理 `::` 或 `:::` 两种连接符.
    *
-   * `::` 左边只能是名字（`(pkg)::fn`、`a$b::c` 在 R 里都是语法错）, 右边也不能空.
+   * 左边只接受 identifier; R 还允许字符串, 但项目当前不支持.
+   *
+   * 右边是名字: 生成 CstIdentifier, 例如 pkg::fn.
+   * 右边缺失或遇到语句边界: 生成 CstMissing, 例如 pkg::、pkg::;、f(pkg::).
+   * 右边有 token 但不是当前支持的 identifier: 生成 CstError, 例如 pkg::1.
    */
   private parseNamespace(node: CstExpr, index: number): CstNamespace | null {
-    const opToken = this.peek(); // 操作符 :: :::
-    const rightToken = this.peek(1); // 操作符右边的名字
-
-    if (opToken === undefined) return null;
-    if (opToken.kind !== 'namespace') return null;
+    // 命名空间 `::` / `:::`
+    const opToken = this.peek();
+    if (opToken?.kind !== 'namespace') return null;
+    // a::b::c 这种连用是不允许的，所以提前禁止掉
     if (node.kind !== 'identifier') return null;
-    if (rightToken === undefined || rightToken.kind !== 'identifier') return null;
 
-    // 记录操作符的坐标
     const opIndex = this.curIndex;
-    // 能走到这里说明已经决定要吃掉 opToken / rightToken 这两个 token 了
-    this.curIndex += 2;
+    const operator = { ...this.spanOf(opIndex, opIndex), text: opToken.text };
+
+    // 连接符右边的token, 根据右边token的类型来判断走哪一条路线
+    const rightToken = this.peek(1);
+    const rightIndex = opIndex + 1;
+
+    // 右边是 identifier，属于 CstIdentifier
+    if (rightToken?.kind === 'identifier') {
+      this.curIndex = rightIndex + 1;
+      return {
+        kind: 'namespace',
+        lhs: node,
+        operator,
+        rhs: { kind: 'identifier', text: rightToken.text, ...this.spanOf(rightIndex, rightIndex) },
+        ...this.spanOf(index, rightIndex),
+      };
+    }
+
+    // 右边缺失或遇到边界”, 属于CstMissing
+    if (
+      rightToken === undefined ||
+      rightToken.kind === 'comma' ||
+      rightToken.kind === 'semicolon' ||
+      (rightToken.kind === 'operator' && BRACKET_RMAP.has(rightToken.text))
+    ) {
+      this.curIndex = rightIndex;
+      const at = operator.enOffset;
+      return {
+        kind: 'namespace',
+        lhs: node,
+        operator,
+        rhs: { kind: 'missing', expected: 'name', stOffset: at, enOffset: at },
+        ...this.spanOf(index, opIndex),
+      };
+    }
+
+    // 右边不是 identifier，属于 CstError
+    this.curIndex = rightIndex + 1;
     return {
       kind: 'namespace',
       lhs: node,
-      operator: { ...this.spanOf(opIndex, opIndex), text: opToken.text },
-      rhs: { kind: 'identifier', text: rightToken.text, ...this.spanOf(opIndex + 1, opIndex + 1) },
-      ...this.spanOf(index, opIndex + 1),
+      operator,
+      rhs: { kind: 'error', tokens: [rightIndex], ...this.spanOf(rightIndex, rightIndex) },
+      ...this.spanOf(index, rightIndex),
     };
   }
 
