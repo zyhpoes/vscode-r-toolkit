@@ -5,8 +5,7 @@
  * 但项目当前只支持 identifier. 见 evidence/demo8.R.
  */
 import { describe, expect, it } from 'vitest';
-import { expectCstCall, expectCstExtract, expectCstNamespace, parse } from './helpers';
-import type { CstArgument, CstCall, CstNamespace } from '../../../src/parser/cst';
+import { expectCstNamespace, parse } from './helpers';
 
 describe('命名空间', () => {
   it('单个命名空间: pkg::fn', () => {
@@ -15,11 +14,15 @@ describe('命名空间', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstNamespace(node);
 
-    expect(node.operator.text).toBe('::');
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'fn' });
+    expect(node).toMatchObject({
+      kind: 'namespace',
+      operator: { text: '::' },
+      lhs: { kind: 'identifier', text: 'pkg' },
+      rhs: { kind: 'identifier', text: 'fn' },
+    });
+
+    expectCstNamespace(node);
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
 
@@ -29,47 +32,50 @@ describe('命名空间', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstNamespace(node);
 
-    expect(node.operator.text).toBe(':::');
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'fn' });
+    expect(node).toMatchObject({
+      kind: 'namespace',
+      operator: { text: ':::' },
+      lhs: { kind: 'identifier', text: 'pkg' },
+      rhs: { kind: 'identifier', text: 'fn' },
+    });
   });
 
   it('命名空间后调用: pkg::fn()', () => {
     const program = parse('pkg::fn()');
     expect(program.body).toHaveLength(1);
 
-    // 这里的根节点是函数调用 
     const root = program.body[0];
-    expectCstCall(root);
 
-    // 根节点.target才是我们要测试的主体namespace
-    const node = root.target;
-    expectCstNamespace(node);
-    
-    expect(node.operator.text).toBe('::');
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'fn' });
-    expect(root.arguments.items).toHaveLength(0);
+    expect(root).toMatchObject({
+      kind: 'call',
+      target: {
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'pkg' },
+        rhs: { kind: 'identifier', text: 'fn' },
+      },
+      arguments: { items: [] },
+    });
   });
 
   it('命名空间后取成员: pkg::fn$member', () => {
     const program = parse('pkg::fn$member');
     expect(program.body).toHaveLength(1);
 
-    // 这里的根节点是连接符$
     const root = program.body[0];
-    expectCstExtract(root);
 
-    // 根节点.lhs才是我们要测试的主体namespace
-    const node = root.lhs;
-    expectCstNamespace(node);
-
-    expect(node.operator.text).toBe('::');
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'fn' });
-    expect(root.rhs).toMatchObject({ kind: 'identifier', text: 'member' });
+    expect(root).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: {
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'pkg' },
+        rhs: { kind: 'identifier', text: 'fn' },
+      },
+      rhs: { kind: 'identifier', text: 'member' },
+    });
   });
 });
 
@@ -80,12 +86,15 @@ describe('命名空间右值缺失', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
+
+    expect(node).toMatchObject({
+      kind: 'namespace',
+      operator: { text: '::' },
+      lhs: { kind: 'identifier', text: 'pkg' },
+      rhs: { kind: 'missing', expected: 'name' },
+    });
+
     expectCstNamespace(node);
-
-    expect(node.operator.text).toBe('::');
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-    expect(node.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
-
     expect(node.rhs.stOffset).toBe(node.operator.enOffset);
     expect(node.rhs.enOffset).toBe(node.rhs.stOffset);
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
@@ -97,10 +106,15 @@ describe('命名空间右值缺失', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstNamespace(node);
 
-    expect(node.operator.text).toBe(':::');
-    expect(node.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
+    expect(node).toMatchObject({
+      kind: 'namespace',
+      operator: { text: ':::' },
+      lhs: { kind: 'identifier', text: 'pkg' },
+      rhs: { kind: 'missing', expected: 'name' },
+    });
+
+    expectCstNamespace(node);
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
 
@@ -110,28 +124,42 @@ describe('命名空间右值缺失', () => {
 
     expect(program.body).toHaveLength(2);
     const node = program.body[0];
+
+    expect(node).toMatchObject({
+      kind: 'namespace',
+      operator: { text: '::' },
+      lhs: { kind: 'identifier', text: 'pkg' },
+      rhs: { kind: 'missing', expected: 'name' },
+    });
+    expect(program.body[1]).toMatchObject({ kind: 'semicolon' });
+
     expectCstNamespace(node);
-  
-    expect(node.operator.text).toBe('::');
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-    expect(node.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
-  
-    expect(program.body[1]?.kind).toBe('semicolon');
     expect(code.slice(node.stOffset, node.enOffset)).toBe('pkg::');
   });
 
   it('调用参数里缺失: f(pkg::)', () => {
-    // 测试的代码文本
-    const code = 'f(pkg::)';
-    // 拿到待测试的主体namespace
-    const root = parse(code).body[0] as CstCall;
-    const arg = root.arguments.items[0] as CstArgument;
-    const node = arg.value as CstNamespace;
+    const program = parse('f(pkg::)');
 
-    expectCstNamespace(node);
-    expect(node.operator.text).toBe('::');
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-    expect(node.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
+    expect(program.body).toHaveLength(1);
+    const root = program.body[0];
+
+    expect(root).toMatchObject({
+      kind: 'call',
+      target: { kind: 'identifier', text: 'f' },
+      arguments: {
+        items: [
+          {
+            kind: 'argument',
+            value: {
+              kind: 'namespace',
+              operator: { text: '::' },
+              lhs: { kind: 'identifier', text: 'pkg' },
+              rhs: { kind: 'missing', expected: 'name' },
+            },
+          },
+        ],
+      },
+    });
   });
 });
 
@@ -167,14 +195,37 @@ describe('命名空间右值错误', () => {
     it(`${code} 的 rhs 是 CstError`, () => {
       const program = parse(code);
       const node = program.body[0];
-      expectCstNamespace(node);
 
-      expect(node.operator.text).toBe('::');
-      expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'pkg' });
-      expect(node.rhs).toMatchObject({ kind: 'error' });
+      expect(node).toMatchObject({
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'pkg' },
+        rhs: { kind: 'error' },
+      });
+
+      expectCstNamespace(node);
       expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe(rhsText);
     });
   }
+
+  it('a::::b 被切成 ::: 和 :，后者是 CstError', () => {
+    const code = 'a::::b';
+    const program = parse(code);
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: ':::' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'error' },
+      },
+      { kind: 'identifier', text: 'b' },
+    ]);
+
+    const node = program.body[0];
+    expectCstNamespace(node);
+    expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe(':');
+  });
 });
 
 describe('命名空间左值非法', () => {
@@ -189,12 +240,133 @@ describe('命名空间左值非法', () => {
 });
 
 describe('命名空间不能连用', () => {
-  for (const code of ['a::b::c', 'a:::b:::c', 'pkg::fn::x', 'pkg:::fn:::x', 'pkg::fn:::x', 'pkg:::fn::x']) {
-    it(`${code} 只产生一个 CstNamespace 和错误`, () => {
-      const program = parse(code);
+  it('a::b::c 解析为 CstNamespace + CstError + CstIdentifier', () => {
+    const program = parse('a::b::c');
 
-      expect(program.body.filter((node) => node.kind === 'namespace')).toHaveLength(1);
-      expect(program.body.some((node) => node.kind === 'error')).toBe(true);
-    });
-  }
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      { kind: 'error' },
+      { kind: 'identifier', text: 'c' },
+    ]);
+  });
+
+  it('a:::b:::c 解析为 CstNamespace + CstError + CstIdentifier', () => {
+    const program = parse('a:::b:::c');
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: ':::' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      { kind: 'error' },
+      { kind: 'identifier', text: 'c' },
+    ]);
+  });
+
+  it('pkg::fn::x 解析为 CstNamespace + CstError + CstIdentifier', () => {
+    const program = parse('pkg::fn::x');
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'pkg' },
+        rhs: { kind: 'identifier', text: 'fn' },
+      },
+      { kind: 'error' },
+      { kind: 'identifier', text: 'x' },
+    ]);
+  });
+
+  it('pkg:::fn:::x 解析为 CstNamespace + CstError + CstIdentifier', () => {
+    const program = parse('pkg:::fn:::x');
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: ':::' },
+        lhs: { kind: 'identifier', text: 'pkg' },
+        rhs: { kind: 'identifier', text: 'fn' },
+      },
+      { kind: 'error' },
+      { kind: 'identifier', text: 'x' },
+    ]);
+  });
+
+  it('pkg::fn:::x 解析为 CstNamespace + CstError + CstIdentifier', () => {
+    const program = parse('pkg::fn:::x');
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'pkg' },
+        rhs: { kind: 'identifier', text: 'fn' },
+      },
+      { kind: 'error' },
+      { kind: 'identifier', text: 'x' },
+    ]);
+  });
+
+  it('pkg:::fn::x 解析为 CstNamespace + CstError + CstIdentifier', () => {
+    const program = parse('pkg:::fn::x');
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: ':::' },
+        lhs: { kind: 'identifier', text: 'pkg' },
+        rhs: { kind: 'identifier', text: 'fn' },
+      },
+      { kind: 'error' },
+      { kind: 'identifier', text: 'x' },
+    ]);
+  });
+  
+  it('a::b::c::d 解析为 CstNamespace + CstError + CstNamespace', () => {
+    const program = parse('a::b::c::d');
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      { kind: 'error' },  // `::` 不可以连用
+      {
+        kind: 'namespace',
+        operator: { text: '::' },
+        lhs: { kind: 'identifier', text: 'c' },
+        rhs: { kind: 'identifier', text: 'd' },
+      },
+    ]);
+  });
+
+  it('a:::b:::c:::d 解析为 CstNamespace + CstError + CstNamespace', () => {
+    const program = parse('a:::b:::c:::d');
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'namespace',
+        operator: { text: ':::' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      { kind: 'error' },  // `::` 不可以连用
+      {
+        kind: 'namespace',
+        operator: { text: ':::' },
+        lhs: { kind: 'identifier', text: 'c' },
+        rhs: { kind: 'identifier', text: 'd' },
+      },
+    ]);
+  });
 });

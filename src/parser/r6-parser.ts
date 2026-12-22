@@ -239,7 +239,7 @@ function extractMembers(tokens: Token[], openIndex: number, closeIndex: number):
     if (scope === null) continue;
 
     // 区名后必须跟 `= list(`
-    if (tokens[stIndex + 1]?.kind !== 'operator' || tokens[stIndex + 1].text !== '=') continue;
+    if (tokens[stIndex + 1]?.kind !== 'equals') continue;
     if (tokens[stIndex + 2]?.kind !== 'identifier' || tokens[stIndex + 2].text !== 'list') continue;
     if (tokens[stIndex + 3]?.kind !== 'operator' || tokens[stIndex + 3].text !== '(') continue;
 
@@ -281,7 +281,7 @@ function extractInherit(
     // 块起点必须是 inherit（public/private/active 等其它参数块直接跳过）
     if (tokens[stIndex]?.kind !== 'identifier' || tokens[stIndex].text !== 'inherit') continue;
     // inherit 后必须跟 =
-    if (tokens[stIndex + 1]?.kind !== 'operator' || tokens[stIndex + 1].text !== '=') return undefined;
+    if (tokens[stIndex + 1]?.kind !== 'equals') return undefined;
     const ref = tokens[stIndex + 2];
     // inherit = 后漏写（代码不完整）
     if (ref === undefined) return undefined;
@@ -374,7 +374,7 @@ function memberName(tokens: Token[], stIndex: number, scope: R6Scope): R6Member 
 
   // `名字 = 右值`：右值从 `=` 之后那个 token 开始（成员类型推断要用它的下标）
   const assign = tokens[stIndex + 1];
-  const hasAssign = assign?.kind === 'operator' && assign.text === '=';
+  const hasAssign = assign?.kind === 'equals';
 
   return {
     name: t.text,

@@ -48,12 +48,10 @@ export abstract class BaseCST {
   * 策略是「默认代码是对的」：括号不配对说明用户还没写完或者写错了，
   * 这一块不提供智能，也不去猜它到哪结束 —— 直接放到文件尾。
   */
- public brokenToEnd(stIndex: number): CstExpr {
-   const enIndex = Math.max(stIndex, this.tokens.length - 1);
-   const indices: number[] = [];
-   for (let i = stIndex; i <= enIndex; i++) indices.push(i);
-   this.curIndex = this.tokens.length;
-   return { kind: 'error', tokens: indices, ...this.spanOf(stIndex, enIndex) };
+  public brokenToEnd(stIndex: number): CstExpr {
+    const enIndex = Math.max(stIndex, this.tokens.length - 1);
+    this.curIndex = this.tokens.length;
+    return { kind: 'error', ...this.spanOf(stIndex, enIndex) };
   }
   
     /** 由子类实现 —— 只有子类知道优先级和分组 */

@@ -158,7 +158,7 @@ function parseSegment(tokens: Token[], stSegment: number, boxOffset: number): Bo
 function readEntryAlias(tokens: Token[], stSegment: number): string | undefined {
   const first = tokens[stSegment];
   const second = tokens[stSegment + 1];
-  if (first?.kind === 'identifier' && second?.kind === 'operator' && second.text === '=') {
+  if (first?.kind === 'identifier' && second?.kind === 'equals') {
     return first.text;
   }
   return undefined;
@@ -250,7 +250,7 @@ function readAttachSource(tokens: Token[], aliasIndex: number, enItemIndex: numb
   const aliasToken = tokens[aliasIndex];
   for (let j = aliasIndex + 1; j < enItemIndex; j++) {
     const t = tokens[j];
-    if (t.kind !== 'operator' || t.text !== '=') continue;
+    if (t.kind !== 'equals') continue;
     // 右侧写了名字就用它；没写 / 写坏了（`[g = ]`、`[g = "f"]`）→ 退回别名，两侧同名
     const source = tokens[j + 1];
     return source?.kind === 'identifier' ? source.text : aliasToken.text;

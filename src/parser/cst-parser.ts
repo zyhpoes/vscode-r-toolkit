@@ -152,7 +152,7 @@ export function parseCst(
 
     // 认不出的东西：兜成 Error，保证树覆盖全文
     pos += 1;
-    return { kind: 'error', tokens: [pos - 1], ...spanOf(pos - 1, pos - 1) };
+    return { kind: 'error', ...spanOf(pos - 1, pos - 1) };
   };
 
   // ---------------------------------------------------------------- 后缀：调用 / 取子集 / 取成员
@@ -299,7 +299,7 @@ export function parseCst(
       let name: CstArgument['name'];
       const maybeName = peek();
       const maybeEq = peek(1);
-      if (maybeName?.kind === 'identifier' && maybeEq?.kind === 'operator' && maybeEq.text === '=') {
+      if (maybeName?.kind === 'identifier' && maybeEq?.kind === 'equals') {
         name = { kind: 'identifier', text: maybeName.text, ...spanOf(pos, pos) };
         pos += 2;
       }

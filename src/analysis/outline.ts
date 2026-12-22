@@ -111,7 +111,7 @@ function findScopeKeywordOffset(
   for (let i = classDef.stIndex; i <= classDef.enIndex; i++) {
     const t = tokens[i];
     if (t?.kind !== 'identifier' || t.text !== scope) continue;
-    const isAssignment = tokens[i + 1]?.kind === 'operator' && tokens[i + 1].text === '=';
+    const isAssignment = tokens[i + 1]?.kind === 'equals';
     const isListCall =
       tokens[i + 2]?.kind === 'identifier' &&
       tokens[i + 2].text === 'list' &&

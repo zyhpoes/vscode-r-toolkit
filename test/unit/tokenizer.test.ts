@@ -28,11 +28,11 @@ describe('tokenize 基本切分', () => {
       ['string', 'Person'],
       ['comma', ','],
       ['identifier', 'public'],
-      ['operator', '='],
+      ['equals', '='],
       ['identifier', 'list'],
       ['operator', '('],
       ['identifier', 'initialize'],
-      ['operator', '='],
+      ['equals', '='],
       ['keyword', 'function'],
       ['operator', '('],
       ['identifier', 'name'],
@@ -102,13 +102,15 @@ describe('tokenize 基本切分', () => {
     expect(kinds(tokenize('R6:::R6Class'))).toEqual(['identifier', 'namespace', 'identifier']);
   });
 
-  // 这 4 组符号从 operator 里单独分出来，和 CST 节点类型一一对应；
+  // 这些符号从 operator 里单独分出来，和 CST 节点类型/语法位置一一对应；
   // 分出来后解析器只看 kind 就能分派，不用再 `kind === 'operator' && text === '$'` 判两次。
-  it('取成员 $ @ 是 extract；逗号是 comma；分号是 semicolon', () => {
+  it('取成员 $ @ 是 extract；逗号是 comma；分号是 semicolon；等号是 equals', () => {
     expect(kinds(tokenize('a$b'))).toEqual(['identifier', 'extract', 'identifier']);
     expect(kinds(tokenize('a@b'))).toEqual(['identifier', 'extract', 'identifier']);
     expect(kinds(tokenize('f(a, b)'))).toEqual(['identifier', 'operator', 'identifier', 'comma', 'identifier', 'operator']);
     expect(kinds(tokenize('a; b'))).toEqual(['identifier', 'semicolon', 'identifier']);
+    expect(kinds(tokenize('a = b'))).toEqual(['identifier', 'equals', 'identifier']);
+    expect(kinds(tokenize('a == b'))).toEqual(['identifier', 'operator', 'identifier']);
     // 括号仍留在 operator 里（不拆：拆了还得看 text，收益小）
     expect(kinds(tokenize('(a)'))).toEqual(['operator', 'identifier', 'operator']);
     // 其余运算符也仍是 operator

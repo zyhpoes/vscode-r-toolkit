@@ -22,7 +22,8 @@ export type TokenKind =
   | 'namespace' // 命名空间：:: :::
   | 'comma' // 逗号：,
   | 'semicolon' // 分号：;
-  | 'operator' // 其余运算符：+ - * / ^ : %in% <- = |> ，以及括号 ( ) [ ] [[ ]] { }
+  | 'equals' // 等号：=
+  | 'operator' // 其余运算符：+ - * / ^ : %in% <- == |> ，以及括号 ( ) [ ] [[ ]] { }
   | 'comment'; // 注释：# 到行尾
 
 /**
@@ -169,18 +170,20 @@ export function tokenize(text: string, keepComment = false): Token[] {
 /**
  * 把切出来的运算符文本分成具体种类。
  *
- * 只有 4 组符号需要单独分（它们和 CST 节点类型一一对应）：
+ * 只有 5 组符号需要单独分（它们和 CST 节点类型/语法位置一一对应）：
  *   $ @        → extract    （CstExtract）
  *   :: :::     → namespace  （CstNamespace）
  *   ,          → comma      （CstComma）
  *   ;          → semicolon  （CstSemicolon）
- * 其余（+ - * / ^ : %in% <- = |> 以及括号）都算 operator。
+ *   =          → equals     （具名参数 / 赋值运算符）
+ * 其余（+ - * / ^ : %in% <- == |> 以及括号）都算 operator。
  */
 function operatorKindOf(symbol: string): TokenKind {
   if (symbol === '$' || symbol === '@') return 'extract';
   if (symbol === '::' || symbol === ':::') return 'namespace';
   if (symbol === ',') return 'comma';
   if (symbol === ';') return 'semicolon';
+  if (symbol === '=') return 'equals';
   return 'operator';
 }
 

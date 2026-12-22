@@ -19,9 +19,11 @@ import type {
   CstArguments,
   CstComma,
   CstComment,
+  CstError,
   CstExpr,
   CstExtract,
   CstListItem,
+  CstMissing,
   CstNamespace,
   CstOperator,
   CstProgram,
@@ -126,7 +128,7 @@ export class ParseCST extends BaseCST {
     }
 
     // 识别不出的用Error表示
-    return { kind: 'error', tokens: [index], ...this.spanOf(index, index) };
+    return { kind: 'error', ...this.spanOf(index, index) };
   }
 
   /**
@@ -185,7 +187,7 @@ export class ParseCST extends BaseCST {
       kind: 'extract',
       lhs: node,
       operator,
-      rhs: { kind: 'error', tokens: [rightIndex], ...this.spanOf(rightIndex, rightIndex) },
+      rhs: { kind: 'error', ...this.spanOf(rightIndex, rightIndex) },
       ...this.spanOf(index, rightIndex),
     };
   }
@@ -249,14 +251,14 @@ export class ParseCST extends BaseCST {
       kind: 'namespace',
       lhs: node,
       operator,
-      rhs: { kind: 'error', tokens: [rightIndex], ...this.spanOf(rightIndex, rightIndex) },
+      rhs: { kind: 'error', ...this.spanOf(rightIndex, rightIndex) },
       ...this.spanOf(index, rightIndex),
     };
   }
 
   /** 解析实参列表：范围由调用方给的 openIndex / closeIndex 定死，括号也由这里包成节点。 */
   private parseArguments(openIndex: number, closeIndex: number): CstArguments {
-    const items: (CstArgument | CstComma)[] = [];
+    const items: (CstArgument | CstComma | CstMissing | CstError)[] = [];
     // 当前位置是不是在等一个值：刚过开括号 / 刚过逗号时为真
     let waitingValue = true;
 
@@ -277,26 +279,33 @@ export class ParseCST extends BaseCST {
         continue;
       }
 
-      // 一个参数：可能带名字（`b = 2`）
       const stIndex = this.curIndex;
-      const maybeName = this.peek();
-      const maybeEq = this.peek(1);
       let name: CstArgument['name'];
-      if (maybeName?.kind === 'identifier' && maybeEq?.kind === 'operator' && maybeEq.text === '=') {
-        name = { kind: 'identifier', text: maybeName.text, ...this.spanOf(stIndex, stIndex) };
+      if (token.kind === 'identifier' && this.peek(1)?.kind === 'equals') {
+        name = { kind: 'identifier', text: token.text, ...this.spanOf(stIndex, stIndex) };
         this.curIndex += 2;
       }
 
       const value = this.parseExpr(0);
-      // 认不出任何东西、又不是具名参数 → 收工（防止死循环）
-      if (value === null && name === undefined) break;
+      const argument = this.parseArgument(name, value, stIndex, this.curIndex - 1);
+      if (argument === null) {
+        // 当前 token 不能作为参数开始（例如 `;`）：把从这里到右括号之前的内容全部包成 error
+        items.push({ kind: 'error', ...this.spanOf(stIndex, closeIndex - 1) });
+        waitingValue = false;
+        break;
+      }
+
+      // 走到这里说明当前参数解析成功；waitingValue 仍是解析前的状态.
+      // 若为 false, 上一个参数后面没有逗号，就在下一个 token 起点补一个零宽 CstMissing.
+      // 例如 f(a b): 解析完 a 后 waitingValue 为 false; 解析成功 b 后这里补 Missing,
+      // items 变成 [Argument a, Missing ',', Argument b].
+      if (!waitingValue) {
+        const at = token.stOffset;
+        items.push({ kind: 'missing', expected: ',', stOffset: at, enOffset: at });
+      }
+
       waitingValue = false;
-      items.push({
-        kind: 'argument',
-        ...(name !== undefined ? { name } : {}),
-        ...(value !== null ? { value } : {}),
-        ...this.spanOf(stIndex, value === null ? stIndex : this.curIndex - 1),
-      });
+      items.push(argument);
     }
 
     // `f(a, )` 的尾部空位：吃过逗号还在等值。零宽 —— 空参数没有自己的 token
@@ -312,6 +321,55 @@ export class ParseCST extends BaseCST {
       closeSpan: this.spanOf(closeIndex, closeIndex),
       ...this.spanOf(openIndex, closeIndex),
     };
+  }
+
+  /**
+   * 根据 name/value 的四种组合构造参数节点:
+   * - name存在, value存在。比如: f(a=1)
+   * - name存在, value不存在。比如: f(a=)，value 补 CstMissing expression
+   * - name不存在, value存在。比如: f(1+2)
+   * - name不存在, value不存在。比如: 返回 null，由调用方按非法 token 处理
+   */
+  private parseArgument(
+    name: CstArgument['name'],
+    value: CstExpr | null,
+    stIndex: number,
+    enIndex: number,
+  ): CstArgument | null {
+    // name存在, value存在。比如: f(a=1)
+    if (name !== undefined && value !== null) {
+      return {
+        kind: 'argument',
+        name,
+        value,
+        ...this.spanOf(stIndex, enIndex),
+      };
+    }
+
+    // name存在, value不存在。比如: f(a=)，value 补 CstMissing expression
+    if (name !== undefined && value === null) {
+      const at = this.tokens[enIndex]?.enOffset ?? 0;
+      return {
+        kind: 'argument',
+        name,
+        value: { kind: 'missing', expected: 'expression', stOffset: at, enOffset: at },
+        ...this.spanOf(stIndex, enIndex),
+      };
+    }
+
+    // name不存在, value存在。比如: f(1+2)
+    if (name === undefined && value !== null) {
+      return {
+        kind: 'argument',
+        value,
+        ...this.spanOf(stIndex, enIndex),
+      };
+    }
+
+    // name不存在, value不存在。返回 null，由调用方按非法 token 处理.
+    // 例如 f(; a) 开头的 `;`，或 f(a; b) 里的 `;`.
+    // f()/f(,) 的情况不会进入本函数: f() 没有参数, f(,) 的空参数由 parseArguments 的逗号分支处理.
+    return null;
   }
 
   /** 带括号的后缀：调用 `f(...)`、取子集 `x[1]` / `x[[1]]` */
@@ -467,7 +525,7 @@ export class ParseCST extends BaseCST {
       if (node === null) {
         const stIndex = this.curIndex;
         this.curIndex += 1;
-        body.push({ kind: 'error', tokens: [stIndex], ...this.spanOf(stIndex, stIndex) });
+        body.push({ kind: 'error', ...this.spanOf(stIndex, stIndex) });
         continue;
       }
       body.push(node);

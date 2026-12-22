@@ -1,5 +1,5 @@
 /**
- * 测试对象是 ParseCST
+ * CstExtract 节点的行为测试: 只从 R 代码出发.
  *
  * 已知缺口: R 语言支持 `$` / `@` 右边的值为字符串, 例如 a$"b" / a@"b" / a@'b',
  * 而我们的程序当前不支持这种情况.
@@ -9,7 +9,6 @@
 import { describe, expect, it } from 'vitest';
 import { expectCstExtract, parse } from './helpers';
 
-
 describe('取成员$', () => {
   it('单个取成员: a$b 只有一层 CstExtract', () => {
     const code = 'a$b';
@@ -18,15 +17,14 @@ describe('取成员$', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 节点类型应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'identifier', text: 'b' },
+    });
+
     expectCstExtract(node);
-
-    // 链接符应该是$
-    expect(node.operator.text).toBe('$');
-
-    // 断言各个字符的位置
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
 
@@ -37,43 +35,44 @@ describe('取成员$', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 这两个节点的类型都应该是CstExtract
-    expectCstExtract(node);
-    expectCstExtract(node.lhs);
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '$' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      rhs: { kind: 'identifier', text: 'c' },
+    });
 
-    // 链接符应该是$
-    expect(node.operator.text).toBe('$');
-    expect(node.lhs.operator.text).toBe('$');
-    
-    // 断言各个字符的位置
-    expect(node.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'c' });
-    
+    expectCstExtract(node);
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
-  
+
   it('四段取成员逐层左结合: a$b$c$d 解析为 ((a$b)$c)$d', () => {
     const program = parse('a$b$c$d');
-    
+
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    
-    // 这些节点的类型都应该是CstExtract
-    expectCstExtract(node);
-    expectCstExtract(node.lhs);
-    expectCstExtract(node.lhs.lhs);
 
-    // 链接符应该是$
-    expect(node.operator.text).toBe('$');
-    expect(node.lhs.operator.text).toBe('$');
-    expect(node.lhs.lhs.operator.text).toBe('$');
-    
-    // 断言各个字符的位置
-    expect(node.lhs.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'c' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'd' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '$' },
+        lhs: {
+          kind: 'extract',
+          operator: { text: '$' },
+          lhs: { kind: 'identifier', text: 'a' },
+          rhs: { kind: 'identifier', text: 'b' },
+        },
+        rhs: { kind: 'identifier', text: 'c' },
+      },
+      rhs: { kind: 'identifier', text: 'd' },
+    });
   });
 });
 
@@ -85,15 +84,14 @@ describe('取成员@', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 节点类型应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'identifier', text: 'b' },
+    });
+
     expectCstExtract(node);
-
-    // 连接符应该是@
-    expect(node.operator.text).toBe('@');
-
-    // 断言各个字符的位置
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
 
@@ -104,19 +102,19 @@ describe('取成员@', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 这两个节点的类型都应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '@' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      rhs: { kind: 'identifier', text: 'c' },
+    });
+
     expectCstExtract(node);
-    expectCstExtract(node.lhs);
-
-    // 连接符应该是@
-    expect(node.operator.text).toBe('@');
-    expect(node.lhs.operator.text).toBe('@');
-
-    // 断言各个字符的位置
-    expect(node.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'c' });
-
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
 
@@ -126,23 +124,24 @@ describe('取成员@', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 这些节点的类型都应该是CstExtract
-    expectCstExtract(node);
-    expectCstExtract(node.lhs);
-    expectCstExtract(node.lhs.lhs);
-
-    // 连接符应该是@
-    expect(node.operator.text).toBe('@');
-    expect(node.lhs.operator.text).toBe('@');
-    expect(node.lhs.lhs.operator.text).toBe('@');
-
-    // 断言各个字符的位置
-    expect(node.lhs.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'c' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'd' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '@' },
+        lhs: {
+          kind: 'extract',
+          operator: { text: '@' },
+          lhs: { kind: 'identifier', text: 'a' },
+          rhs: { kind: 'identifier', text: 'b' },
+        },
+        rhs: { kind: 'identifier', text: 'c' },
+      },
+      rhs: { kind: 'identifier', text: 'd' },
+    });
   });
-})
+});
 
 describe('取成员$@混用', () => {
   it('$ 后跟 @ 按左结合: a$b@c 解析为 (a$b)@c', () => {
@@ -152,19 +151,19 @@ describe('取成员$@混用', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 这两个节点的类型都应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '$' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      rhs: { kind: 'identifier', text: 'c' },
+    });
+
     expectCstExtract(node);
-    expectCstExtract(node.lhs);
-
-    // 外层是@, 内层是$
-    expect(node.operator.text).toBe('@');
-    expect(node.lhs.operator.text).toBe('$');
-
-    // 断言各个字符的位置
-    expect(node.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'c' });
-
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
 
@@ -175,22 +174,22 @@ describe('取成员$@混用', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 这两个节点的类型都应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '@' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b' },
+      },
+      rhs: { kind: 'identifier', text: 'c' },
+    });
+
     expectCstExtract(node);
-    expectCstExtract(node.lhs);
-
-    // 外层是$, 内层是@
-    expect(node.operator.text).toBe('$');
-    expect(node.lhs.operator.text).toBe('@');
-
-    // 断言各个字符的位置
-    expect(node.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'c' });
-
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
-})
+});
 
 describe('反引号名字', () => {
   it('$ 右边支持反引号名字: a$`b c`', () => {
@@ -200,16 +199,14 @@ describe('反引号名字', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 节点类型应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'identifier', text: 'b c' },
+    });
+
     expectCstExtract(node);
-
-    // 连接符应该是$
-    expect(node.operator.text).toBe('$');
-
-    // 断言各个字符的位置
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'b c' });
-
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('`b c`');
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
@@ -221,16 +218,14 @@ describe('反引号名字', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 节点类型应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'identifier', text: 'b c' },
+    });
+
     expectCstExtract(node);
-
-    // 连接符应该是@
-    expect(node.operator.text).toBe('@');
-
-    // 断言各个字符的位置
-    expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'b c' });
-
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('`b c`');
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
@@ -242,19 +237,20 @@ describe('反引号名字', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 这两个节点的类型都应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '$' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b c' },
+      },
+      rhs: { kind: 'identifier', text: 'e f' },
+    });
+
     expectCstExtract(node);
     expectCstExtract(node.lhs);
-
-    // 连接符应该是$
-    expect(node.operator.text).toBe('$');
-    expect(node.lhs.operator.text).toBe('$');
-
-    // 断言各个字符的位置
-    expect(node.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b c' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'e f' });
-
     expect(code.slice(node.lhs.rhs.stOffset, node.lhs.rhs.enOffset)).toBe('`b c`');
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('`e f`');
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
@@ -267,23 +263,24 @@ describe('反引号名字', () => {
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
 
-    // 这两个节点的类型都应该是CstExtract
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: {
+        kind: 'extract',
+        operator: { text: '$' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'identifier', text: 'b c' },
+      },
+      rhs: { kind: 'identifier', text: 'ef' },
+    });
+
     expectCstExtract(node);
     expectCstExtract(node.lhs);
-
-    // 连接符应该是$
-    expect(node.operator.text).toBe('$');
-    expect(node.lhs.operator.text).toBe('$');
-
-    // 断言各个字符的位置
-    expect(node.lhs.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-    expect(node.lhs.rhs).toMatchObject({ kind: 'identifier', text: 'b c' });
-    expect(node.rhs).toMatchObject({ kind: 'identifier', text: 'ef' });
-
     expect(code.slice(node.lhs.rhs.stOffset, node.lhs.rhs.enOffset)).toBe('`b c`');
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
   });
-})
+});
 
 describe('取成员右值缺失', () => {
   it('$ 右边缺失: a$ 的 rhs 是 CstMissing', () => {
@@ -292,10 +289,15 @@ describe('取成员右值缺失', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('$');
-    expect(node.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'missing', expected: 'name' },
+    });
+
+    expectCstExtract(node);
     expect(node.rhs.stOffset).toBe(node.operator.enOffset);
     expect(node.rhs.enOffset).toBe(node.rhs.stOffset);
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
@@ -307,10 +309,15 @@ describe('取成员右值缺失', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('@');
-    expect(node.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'missing', expected: 'name' },
+    });
+
+    expectCstExtract(node);
     expect(node.rhs.stOffset).toBe(node.operator.enOffset);
     expect(node.rhs.enOffset).toBe(node.rhs.stOffset);
     expect(code.slice(node.stOffset, node.enOffset)).toBe(code);
@@ -322,9 +329,16 @@ describe('取成员右值缺失', () => {
 
     expect(program.body).toHaveLength(2);
     const node = program.body[0];
+
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'missing', expected: 'name' },
+    });
+    expect(program.body[1]).toMatchObject({ kind: 'semicolon' });
+
     expectCstExtract(node);
-    expect(node.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
-    expect(program.body[1]?.kind).toBe('semicolon');
     expect(code.slice(node.stOffset, node.enOffset)).toBe('a$');
   });
 
@@ -333,17 +347,24 @@ describe('取成员右值缺失', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expect(node?.kind).toBe('call');
-    if (node?.kind !== 'call') return;
 
-    expect(node.target).toMatchObject({ kind: 'identifier', text: 'f' });
-    const arg = node.arguments.items[0];
-    expect(arg?.kind).toBe('argument');
-    if (arg?.kind !== 'argument') return;
-
-    const value = arg.value;
-    expectCstExtract(value);
-    expect(value.rhs).toMatchObject({ kind: 'missing', expected: 'name' });
+    expect(node).toMatchObject({
+      kind: 'call',
+      target: { kind: 'identifier', text: 'f' },
+      arguments: {
+        items: [
+          {
+            kind: 'argument',
+            value: {
+              kind: 'extract',
+              operator: { text: '$' },
+              lhs: { kind: 'identifier', text: 'a' },
+              rhs: { kind: 'missing', expected: 'name' },
+            },
+          },
+        ],
+      },
+    });
   });
 });
 
@@ -354,10 +375,15 @@ describe('取成员右值错误', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('$');
-    expect(node.rhs).toMatchObject({ kind: 'error' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'error' },
+    });
+
+    expectCstExtract(node);
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('1');
   });
 
@@ -367,11 +393,53 @@ describe('取成员右值错误', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('@');
-    expect(node.rhs).toMatchObject({ kind: 'error' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'error' },
+    });
+
+    expectCstExtract(node);
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('1');
+  });
+
+  it('$ 连用非法右值: a$$b 解析为 CstExtract + CstIdentifier', () => {
+    const code = 'a$$b';
+    const program = parse(code);
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'extract',
+        operator: { text: '$' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'error' },
+      },
+      { kind: 'identifier', text: 'b' },
+    ]);
+
+    const node = program.body[0];
+    expectCstExtract(node);
+    expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('$');
+  });
+
+  it('@ 连用非法右值: a@@ 解析为一个 CstExtract', () => {
+    const code = 'a@@';
+    const program = parse(code);
+
+    expect(program.body).toMatchObject([
+      {
+        kind: 'extract',
+        operator: { text: '@' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'error' },
+      },
+    ]);
+
+    const node = program.body[0];
+    expectCstExtract(node);
+    expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('@');
   });
 
   it('$ 右边是双引号字符串(当前不支持): a$"b" 的 rhs 是 CstError', () => {
@@ -380,10 +448,15 @@ describe('取成员右值错误', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('$');
-    expect(node.rhs).toMatchObject({ kind: 'error' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'error' },
+    });
+
+    expectCstExtract(node);
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('"b"');
   });
 
@@ -393,10 +466,15 @@ describe('取成员右值错误', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('$');
-    expect(node.rhs).toMatchObject({ kind: 'error' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '$' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'error' },
+    });
+
+    expectCstExtract(node);
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe("'b'");
   });
 
@@ -406,10 +484,15 @@ describe('取成员右值错误', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('@');
-    expect(node.rhs).toMatchObject({ kind: 'error' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'error' },
+    });
+
+    expectCstExtract(node);
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe('"b"');
   });
 
@@ -419,10 +502,15 @@ describe('取成员右值错误', () => {
 
     expect(program.body).toHaveLength(1);
     const node = program.body[0];
-    expectCstExtract(node);
 
-    expect(node.operator.text).toBe('@');
-    expect(node.rhs).toMatchObject({ kind: 'error' });
+    expect(node).toMatchObject({
+      kind: 'extract',
+      operator: { text: '@' },
+      lhs: { kind: 'identifier', text: 'a' },
+      rhs: { kind: 'error' },
+    });
+
+    expectCstExtract(node);
     expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe("'b'");
   });
 });
@@ -459,11 +547,15 @@ describe('取成员右值错误 - 其他非名字 token', () => {
     it(`$ 右边非法: ${code} 的 rhs 是 CstError`, () => {
       const program = parse(code);
       const node = program.body[0];
-      expectCstExtract(node);
 
-      expect(node.lhs).toMatchObject({ kind: 'identifier', text: 'a' });
-      expect(node.operator.text).toBe('$');
-      expect(node.rhs).toMatchObject({ kind: 'error' });
+      expect(node).toMatchObject({
+        kind: 'extract',
+        operator: { text: '$' },
+        lhs: { kind: 'identifier', text: 'a' },
+        rhs: { kind: 'error' },
+      });
+
+      expectCstExtract(node);
       expect(code.slice(node.rhs.stOffset, node.rhs.enOffset)).toBe(rhsText);
     });
   }

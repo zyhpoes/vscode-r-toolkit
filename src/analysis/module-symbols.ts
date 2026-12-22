@@ -157,7 +157,7 @@ function bracketDepthDelta(text: string): number {
 
 /** 是不是赋值号：`<<-` 不算（它写的是全局变量，不是模块的符号） */
 function isAssignOperator(token: Token | undefined): boolean {
-  return token?.kind === 'operator' && (token.text === '<-' || token.text === '=');
+  return token?.kind === 'equals' || (token?.kind === 'operator' && token.text === '<-');
 }
 
 /** R 的隐藏名：以 `.` 开头（box 的 legacy 规则同样不导出它们） */

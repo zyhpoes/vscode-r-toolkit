@@ -74,8 +74,8 @@ export interface CstArguments extends Span {
   kind: 'arguments';
   /** 开括号 `(` / `[` / `[[` */
   openSpan: Span;
-  /** 参数与逗号按源码顺序混排（CST 不丢细节） */
-  items: (CstArgument | CstComma)[];
+  /** 参数、逗号、缺失的逗号与错误片段按源码顺序混排（CST 不丢细节） */
+  items: (CstArgument | CstComma | CstMissing | CstError)[];
   /** 闭括号 `)` / `]` / `]]` */
   closeSpan: Span;
 }
@@ -266,17 +266,18 @@ export interface CstSemicolon extends Span {
 
 // ---------------------------------------------------------------- 错误恢复（只有 CST 有）
 
-/** 认不出的片段：包住那几个 token，保证树覆盖全文。 */
+/** 
+ * 认不出的片段：范围覆盖被兜住的源码，保证树覆盖全文。
+ * 只保留kind字段, 如果后续需要额外的功能再补充。
+ */
 export interface CstError extends Span {
   kind: 'error';
-  /** 被包住的 token 在 tokens 数组里的下标 */
-  tokens: number[];
 }
 
-/** 缺了但能推断的东西：`f(a` 缺 `)`、`x <-` 缺右值。 */
+/** 缺了但能推断的东西：`f(a` 缺 `)`、`x <-` 缺右值、`f(a b)` 缺 `,`。 */
 export interface CstMissing extends Span {
   kind: 'missing';
-  expected: ')' | ']' | '}' | 'expression' | 'name';
+  expected: ')' | ']' | '}' | ',' | 'expression' | 'name';
 }
 
 // ---------------------------------------------------------------- 联合类型

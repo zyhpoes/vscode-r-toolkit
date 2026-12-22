@@ -45,7 +45,7 @@ export class ParseKeyword {
       case 'break': return { kind: 'keyword', keyword: 'break', ...this.self.spanOf(index, index) };
       case 'next': return { kind: 'keyword', keyword: 'next', ...this.self.spanOf(index, index) };
       // else / in 永远不能当值的开头（它们由 parseIf / parseFor 在自己的位置上消费）
-      default: return { kind: 'error', tokens: [index], ...this.self.spanOf(index, index) };
+      default: return { kind: 'error', ...this.self.spanOf(index, index) };
     }
   }
 
@@ -66,7 +66,7 @@ export class ParseKeyword {
     // 传错位置会把整段文件都吞掉）。
     const openToken = self.peek();
     if (openToken?.kind !== 'operator' || openToken.text !== '(') {
-      return { kind: 'error', tokens: [index], ...self.spanOf(index, index) };
+      return { kind: 'error', ...self.spanOf(index, index) };
     }
     const openIndex = self.curIndex; // 指向 '('
     const closeIndex = matchBracket(self.tokens, openIndex, '(');
@@ -115,7 +115,7 @@ export class ParseKeyword {
     // 和 parseIf 一样：`(` 必须紧跟 `while`，不是就只把关键字记成 error
     const openToken = self.peek();
     if (openToken?.kind !== 'operator' || openToken.text !== '(') {
-      return { kind: 'error', tokens: [index], ...self.spanOf(index, index) };
+      return { kind: 'error', ...self.spanOf(index, index) };
     }
     const openIndex = self.curIndex; // 指向 '('
     const closeIndex = matchBracket(self.tokens, openIndex, '(');
@@ -172,7 +172,7 @@ export class ParseKeyword {
     // `(` 必须紧跟 `for`
     const openToken = self.peek();
     if (openToken?.kind !== 'operator' || openToken.text !== '(') {
-      return { kind: 'error', tokens: [index], ...self.spanOf(index, index) };
+      return { kind: 'error', ...self.spanOf(index, index) };
     }
     const openIndex = self.curIndex; // 指向 '('
     const closeIndex = matchBracket(self.tokens, openIndex, '(');
@@ -228,9 +228,7 @@ export class ParseKeyword {
    * 游标跳到 enIndex 之后 —— 后面的代码照常解析，token 一个不丢。
    */
   private errorRange(stIndex: number, enIndex: number): CstExpr {
-    const tokens: number[] = [];
-    for (let i = stIndex; i <= enIndex; i++) tokens.push(i);
     this.self.curIndex = enIndex + 1;
-    return { kind: 'error', tokens, ...this.self.spanOf(stIndex, enIndex) };
+    return { kind: 'error', ...this.self.spanOf(stIndex, enIndex) };
   }
 }

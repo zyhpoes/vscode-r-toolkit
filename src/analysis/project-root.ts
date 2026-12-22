@@ -145,7 +145,7 @@ export function parseBoxPathRoots(rprofileText: string, rprofileDir: string): Ca
     for (const [stArg] of splitTopLevel(tokens, i + 1, closeIndex)) {
       if (tokens[stArg]?.kind !== 'identifier' || tokens[stArg].text !== 'box.path') continue;
       // 写法不规范（box.path 不是具名参数）→ 不当它是配置
-      if (tokens[stArg + 1]?.kind !== 'operator' || tokens[stArg + 1].text !== '=') continue;
+      if (tokens[stArg + 1]?.kind !== 'equals') continue;
 
       // 找到 box.path：能识别的字面量就用它，其余（动态表达式 / 值漏写）回落所在目录
       const valueToken = tokens[stArg + 2];

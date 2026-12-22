@@ -36,7 +36,7 @@ export const RIGHT_ASSOC = new Set(['^', '<-', '<<-', '=', '->', '->>']);
 
 /** 判断某个 token 是不是二元运算符；是的话返回它的优先级（数字越大越紧） */
 export function binaryPrecedence(token: Token | undefined): number | null {
-  if (token === undefined || token.kind !== 'operator') return null;
+  if (token === undefined || (token.kind !== 'operator' && token.kind !== 'equals')) return null;
   const t = token.text;
   // `%...%` 是用户自定义中缀（`%in%` `%>%` `%/%` ……），不可能逐个列举，按形状判，统一用 '%op%' 那一档
   if (t.startsWith('%') && t.endsWith('%')) return BINARY_PRECEDENCE_MAP['%op%'] ?? null;
